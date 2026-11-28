@@ -89,11 +89,11 @@ flowchart LR
 ui/src/app/
   domain/
     money.ts                Value object Money { minor, currency }, parseo es-AR, formato
-    balance.ts              availableBalance, mergePending
-    transfer-policy.ts      validateTransfer, validateExpense, regla de fondos, política de moneda
+    balance.ts              summarizeBalance (saldo, disponible, en proceso, por acreditar), mergePending
+    transfer-policy.ts      validateTransfer, validateTransaction, checkFunds (regla de fondos), política de moneda
     polling-policy.ts       nextPollStep
-    transaction.ts          canEdit, classifyTransferLeg, categorías
-    errors.ts               Unión de errores de dominio
+    transaction.ts          canEdit, validateMetadataEdit, isCredit, classifyTransferLeg, categorías
+    errors.ts               Unión de errores de dominio, SendOutcome (aceptado / rechazado / desconocido)
   application/
     ports/                  Interfaces de los repositorios, SessionStore, Scheduler, AccountDirectory
     use-cases/              Login, ListAccounts, CreateTransfer, TrackTransfer…
@@ -165,7 +165,7 @@ sequenceDiagram
   R-->>UC: aceptada (pending) / error mapeado (422, 404…) / desconocido
   UC-->>S: resultado
   S->>T: seguir(id)
-  T->>D: nextPollStep(estado, intento, tiempo)
+  T->>D: nextPollStep(observación, tiempo)
   T->>R: get(id) hasta completed / failed / agotado
   T-->>S: estado final
   S-->>C: señal actualizada
@@ -178,7 +178,7 @@ El componente no sabe nada de saldos, monedas ni HTTP: llama al store y muestra 
 ## Estado y errores
 
 - **Estado:** cada feature tiene un store fino con **Signals** (`signal`, `computed`). El saldo disponible es un `computed`, derivado de saldos y pendientes, nunca un valor guardado aparte. NgRx se descartó por excesivo para el tamaño de la app.
-- **Errores:** la API devuelve errores con formatos distintos. Un único `mapApiError`, en la infraestructura, los traduce a una unión de errores de dominio (`validation`, `insufficient-funds`, `not-found`, `unauthorized`, `same-account`, `not-editable`, `unexpected`). Del adapter para adentro, nadie ve un status HTTP ni un body de la API.
+- **Errores:** la API devuelve errores con formatos distintos. Un único `mapApiError`, en la infraestructura, los traduce a una unión de errores de dominio (`validation`, `insufficient-funds`, `not-found`, `unauthorized`, `same-account`, `not-editable`, `network`, `unexpected`). Del adapter para adentro, nadie ve un status HTTP ni un body de la API.
 - **Sesión:** un interceptor funcional agrega el token; ante un 401 limpia la sesión y redirige al login.
 
 ---
