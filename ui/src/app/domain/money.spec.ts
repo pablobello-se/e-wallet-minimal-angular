@@ -4,6 +4,7 @@ import {
   CurrencyMismatchError,
   formatMoney,
   fromApiAmount,
+  isCurrency,
   isNegative,
   isZero,
   money,
@@ -18,6 +19,16 @@ import {
 const NBSP = ' ';
 
 describe('money', () => {
+  describe('isCurrency()', () => {
+    it('reconoce las monedas de la API', () => {
+      expect(isCurrency('ARS')).toBe(true);
+      expect(isCurrency('USD')).toBe(true);
+      expect(isCurrency('EUR')).toBe(true);
+      expect(isCurrency('BRL')).toBe(false);
+      expect(isCurrency('ars')).toBe(false);
+    });
+  });
+
   describe('money()', () => {
     it('crea un monto en unidades menores', () => {
       expect(money(123456, 'ARS')).toEqual({ minor: 123456, currency: 'ARS' });
