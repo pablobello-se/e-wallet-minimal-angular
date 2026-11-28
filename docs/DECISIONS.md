@@ -84,7 +84,7 @@ De resolverlas salen los [principios transversales](#principios-transversales) q
 
 **Por qué no optimista:** mostrar `completed` antes de que lo sea es mentirle al usuario sobre su dinero. Lo que sí cambia de inmediato es el saldo disponible, y no es optimista: la transferencia pendiente existe de verdad en la API (ver ambigüedad 3).
 
-**Dónde se implementa:** `domain/polling-policy.ts` es una función pura, `nextPollStep(estado, intento, tiempo transcurrido) → esperar | terminado | agotado`, que se testea sin timers reales. El timer real está detrás de un port `Scheduler`, que en los tests se reemplaza por uno falso.
+**Dónde se implementa:** `domain/polling-policy.ts` es una función pura, `nextPollStep(observación, tiempo transcurrido) → esperar | terminado | agotado`, que se testea sin timers reales. El timer real está detrás de un port `Scheduler`, que en los tests se reemplaza por uno falso.
 
 ---
 
@@ -168,6 +168,7 @@ Una transferencia entre cuentas propias genera dos filas. En "todas las cuentas"
 
 - Solo **categoría y descripción**, y solo de **ingresos y gastos**. El monto es inmutable y las transferencias no se editan.
 - La regla vive en el dominio (`canEdit`), con tests. La UI no ofrece editar una transferencia, en lugar de dejar que falle con un 400.
+- **La edición es optimista:** la lista muestra el cambio al instante y, si el `PATCH` falla, restaura el valor anterior y avisa *"No pudimos guardar el cambio"*. Es el único lugar de la app con optimistic updates, porque es el único donde equivocarse no afecta al dinero: lo peor que puede pasar es que una etiqueta se vea mal por un instante. Nunca se aplica a montos, saldos ni estados de transferencias.
 
 ### Errores de la API
 
@@ -238,7 +239,7 @@ Términos que se usan en este documento (no en la UI):
 | Término | Significado |
 |---|---|
 | **Pata** (*leg*) | Cada uno de los dos movimientos con que la API registra una transferencia: la **pata de salida** (débito en la cuenta origen: fila `{transferId}-out`, `direction: "out"`, campo `from` de la respuesta) y la **pata de entrada** (crédito en la cuenta destino: fila `{transferId}-in`, `direction: "in"`, campo `to`). Están vinculadas por el mismo `transferId`. No es la persona que envía o recibe: en una transferencia entre cuentas propias, las dos patas son del mismo usuario |
-| **Saldo contable** | Sinónimo de "Saldo" cuando hace falta distinguirlo del disponible |
+| **Saldo contable** (*ledger*) | Sinónimo de "Saldo" cuando hace falta distinguirlo del disponible. En banca, *ledger balance* (lo asentado) frente a *available balance* (lo que se puede usar). En el código es el campo `ledger` |
 | **P2P** | Transferencia hacia una cuenta de otro usuario |
 
 ---
@@ -248,7 +249,7 @@ Términos que se usan en este documento (no en la UI):
 | Qué | Por qué |
 |---|---|
 | Conversión real de moneda (bonus) | El contrato de la API acepta un solo `amount` por transferencia: no hay forma de debitar X y acreditar Y. Ver ambigüedad 1 |
-| Optimistic updates (bonus) | A propósito: mostrar un estado que todavía no es cierto es mentir sobre el dinero. Ver ambigüedad 2 |
+| Optimistic updates sobre dinero (bonus) | A propósito: mostrar un estado que todavía no es cierto es mentir sobre el dinero. Ver ambigüedad 2. El bonus sí está implementado donde no hay riesgo: la edición de categoría y descripción (ver [Qué se puede editar](#qué-se-puede-editar)) |
 | Crear y renombrar cuentas | No es requisito. Es la única forma de tener una cuenta en EUR, que el seed no trae. La política de moneda ya contempla EUR |
 | Sincronización entre pestañas | Riesgo residual, mitigado con el refresco al volver a la pestaña y con el 422 |
 | `Idempotency-Key` | La API no lo soporta. Simularlo daría una falsa sensación de protección |
@@ -285,4 +286,16 @@ El `mock-api` no se modifica, pero estas son las correcciones de fondo que propo
 
 ## Qué cambió al implementar
 
-> Se completa al final del desarrollo.
+> Se va completando por paso.
+
+### Dominio
+
+| Qué | Antes (planificado) | Después (implementado) | Por qué |
+|---|---|---|---|
+| Validación de movimientos | `validateExpense` | `validateTransaction`, para ingresos y gastos | Los ingresos también validan monto y descripción; solo los gastos aplican la regla de fondos |
+| Seguimiento de transferencias | `nextPollStep(estado, intento, tiempo)` | `nextPollStep(observación, tiempo)` | Con intervalo fijo alcanza el tiempo transcurrido. Si se agrega backoff, vuelve el intento |
+| Errores de dominio | Sin un caso para la red | Se agregó `network`, distinto de `unexpected` | Los mensajes son distintos: *"Sin conexión"* frente a *"Ocurrió un error"* |
+| Resultado de un envío | Desconocido si el `POST` no responde | Desconocido también ante un 5xx | El servidor pudo crear la operación antes de fallar |
+| Formato del euro | `€ 10,00` | `EUR 10,00` | Es lo que define CLDR para es-AR; lo mostró un test |
+| Signo de los movimientos | Sin definir | `isCredit` en el dominio | Decidir si un movimiento suma o resta es una regla de negocio; no queda en el template |
+| Edición de categoría y descripción | Sin optimistic updates | Optimista, con rollback | Es la única operación donde equivocarse no afecta al dinero |

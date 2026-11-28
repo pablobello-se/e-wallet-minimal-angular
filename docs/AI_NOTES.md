@@ -95,6 +95,16 @@ Este hallazgo une las ambigüedades 2 y 3. Detalle en [DECISIONS: fondos insufic
 | **Resultado** | Se agregó una vista previa del monto interpretado debajo del campo, y se documentó como mejora futura el formato según la región del usuario (ver [DECISIONS: dinero](./DECISIONS.md#dinero-value-object-propio-en-unidades-menores) y [No implementado](./DECISIONS.md#no-implementado-y-por-qué)) |
 | **Verificación** | 28 tests de `money`, en verde |
 
+**Resto del dominio (`balance`, `transfer-policy`, `polling-policy`, `transaction`, `errors`)**
+
+| | |
+|---|---|
+| **Qué se pidió** | Un archivo por vez, con TDD, y revisión de cada uno antes de seguir |
+| **Qué generó la IA** | Tests y código de cada archivo, y una lista de diferencias con lo planificado (ver [DECISIONS: qué cambió al implementar](./DECISIONS.md#qué-cambió-al-implementar)) |
+| **Lo que cuestioné** | • **Portabilidad de los tests:** pregunté por qué los specs dependían de Jasmine. La IA admitió que la afirmación de DECISIONS ("migrar sería casi solo configuración") no era del todo cierta, y desde ahí los specs usan solo lo común a Jasmine, Jest y Vitest. <br>• **`signedAmount`:** pregunté para qué servía si la API calcula los saldos. La IA reconoció que nadie la usaba y que lo que la lista necesita es solo saber si suma o resta: se reemplazó por `isCredit`. <br>• **Nombres:** pedí explicación de *unidades menores* y *ledger*; *ledger* se sumó al glosario |
+| **Lo que encontré yo** | Preguntando si el saldo disponible contaba como el bonus *optimistic updates* (no cuenta: es conservador, no optimista), surgió el único lugar donde sí es seguro aplicarlo: la edición de categoría y descripción, que no toca dinero. Quedó como decisión (ver [DECISIONS: qué se puede editar](./DECISIONS.md#qué-se-puede-editar)) |
+| **Verificación** | 107 tests en verde. El dominio no importa Angular ni RxJS (chequeado sobre los imports) |
+
 ---
 
 ## 6. Lo que no le delegué a la IA

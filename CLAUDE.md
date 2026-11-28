@@ -52,12 +52,14 @@ Hexagonal (Ports & Adapters) con las capas de Clean. **Las dependencias apuntan 
 - **Saldo disponible** = saldo de la API − transferencias salientes `pending`. Se valida contra el disponible, no contra el saldo de la API. Al consultar: primero pendientes, después cuentas.
 - **Multimoneda:** se bloquea toda transferencia entre monedas distintas.
 - **Doble envío:** single-flight en el caso de uso. **Nunca reintentar un `POST` automáticamente.**
-- **Estado de una transferencia:** polling con `nextPollStep` y el port `Scheduler`. Sin updates optimistas. Si el `POST` no responde, el resultado es *desconocido*, no un error ni un éxito.
+- **Estado de una transferencia:** polling con `nextPollStep` y el port `Scheduler`. Sin updates optimistas sobre dinero; la única excepción es la edición de categoría y descripción, con rollback. Si el `POST` no responde, el resultado es *desconocido*, no un error ni un éxito.
 - **Errores de la API:** un único `mapApiError` los traduce a errores de dominio. Fuera de `infrastructure/` nadie ve status HTTP ni bodies de la API.
 - **Edición:** solo categoría y descripción de ingresos y gastos (`canEdit`). Descripción ≤ 500 caracteres; monto ≥ 0,01.
 
 ## Testing
 
 - Dominio con TDD: tests unitarios puros, sin `TestBed`.
+- Los specs del dominio usan solo lo que comparten Jasmine, Jest y Vitest (`describe`, `it`, `expect`, `toBe`, `toEqual`, `toThrowError`, `not`),
+para poder cambiar de runner sin tocarlos. Nada de `toBeTrue`, `withContext`, ni `toContain` con objetos (compara distinto según el runner).
 - Casos de uso con ports fake y reloj falso: sin HTTP ni timers reales.
 - Infraestructura: mappers y `mapApiError` contra la tabla de errores de `DECISIONS.md`.
