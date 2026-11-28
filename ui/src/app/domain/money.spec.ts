@@ -8,6 +8,7 @@ import {
   isZero,
   money,
   parseMoney,
+  ParseMoneyResult,
   subtract,
   toApiAmount,
   zero,
@@ -55,10 +56,10 @@ describe('money', () => {
     });
 
     it('identifica cero y negativos', () => {
-      expect(isZero(zero('ARS'))).toBeTrue();
-      expect(isZero(money(1, 'ARS'))).toBeFalse();
-      expect(isNegative(money(-1, 'ARS'))).toBeTrue();
-      expect(isNegative(zero('ARS'))).toBeFalse();
+      expect(isZero(zero('ARS'))).toBe(true);
+      expect(isZero(money(1, 'ARS'))).toBe(false);
+      expect(isNegative(money(-1, 'ARS'))).toBe(true);
+      expect(isNegative(zero('ARS'))).toBe(false);
     });
   });
 
@@ -104,9 +105,11 @@ describe('money', () => {
     });
 
     it('rechaza cualquier otro formato', () => {
-      for (const input of ['abc', '-5', '+5', '1e5', '1,', ',5', '1,2,3', '$100', '1 234']) {
-        expect(ok(input)).withContext(input).toEqual({ ok: false, error: 'invalid-format' });
-      }
+      const inputs = ['abc', '-5', '+5', '1e5', '1,', ',5', '1,2,3', '$100', '1 234'];
+      const invalid: ParseMoneyResult = { ok: false, error: 'invalid-format' };
+
+      // Se compara cada entrada junto a su resultado: si falla, el diff muestra cuál.
+      expect(inputs.map((input) => [input, ok(input)])).toEqual(inputs.map((input) => [input, invalid]));
     });
 
     it('rechaza montos fuera del rango seguro', () => {
@@ -165,10 +168,9 @@ describe('money', () => {
     });
 
     it('ida y vuelta conserva el valor', () => {
-      for (const minor of [0, 1, 99, 115, 123456, 85500000]) {
-        const m = money(minor, 'ARS');
-        expect(fromApiAmount(toApiAmount(m), 'ARS')).withContext(String(minor)).toEqual(m);
-      }
+      const values = [0, 1, 99, 115, 123456, 85500000].map((minor) => money(minor, 'ARS'));
+
+      expect(values.map((m) => fromApiAmount(toApiAmount(m), 'ARS'))).toEqual(values);
     });
   });
 });
