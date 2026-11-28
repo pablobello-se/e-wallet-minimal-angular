@@ -141,7 +141,8 @@ Son las conclusiones de resolver las tres ambigüedades. Se aplican a todas las 
 - La API guarda `amount` como `REAL` y acepta montos con más de 2 decimales. La conversión se hace **solo en el borde**, en el adapter HTTP.
 - **Descartado:** usar una librería (`dinero.js`, `big.js`). Es una dependencia para cinco operaciones (sumar, restar, comparar, negativo, cero). Tampoco `bigint`, que no serializa a JSON.
 - **El input del usuario se parsea en formato es-AR estricto:** `"1.234,56"` → $1.234,56, y `"1.234"` es mil doscientos treinta y cuatro. **Nunca se redondea en silencio:** `"10,005"` es un error, *"Máximo 2 decimales"*. El campo es `type="text" inputmode="decimal"`, no `type="number"` (por la rueda del mouse, `1e5` y el separador según el navegador).
-- **La salida se formatea con `Intl` es-AR:** `$ 1.234,56` y `US$ 440,00`. Las monedas se distinguen solas.
+- **La salida se formatea con `Intl` es-AR:** `$ 1.234,56`, `US$ 440,00` y `EUR 10,00`. Las monedas se distinguen solas.
+- **Debajo del campo se muestra el monto interpretado** (`$ 10.050,00`) mientras el usuario escribe. El formato estricto rechaza lo que es inválido en es-AR (`1.23`, `1,234.56`), pero no puede detectar una entrada válida en dos formatos con significados distintos: `10.050` es diez mil cincuenta en es-AR y diez con cinco centavos en inglés. La vista previa hace visible esa diferencia antes de confirmar.
 
 ### Doble envío
 
@@ -251,6 +252,7 @@ Términos que se usan en este documento (no en la UI):
 | Crear y renombrar cuentas | No es requisito. Es la única forma de tener una cuenta en EUR, que el seed no trae. La política de moneda ya contempla EUR |
 | Sincronización entre pestañas | Riesgo residual, mitigado con el refresco al volver a la pestaña y con el 422 |
 | `Idempotency-Key` | La API no lo soporta. Simularlo daría una falsa sensación de protección |
+| Formato numérico según la región del usuario | Hoy entrada y salida son es-AR, porque la app es para usuarios en Argentina. La mejora es tomar el locale de una preferencia del usuario (o de `navigator.language` por defecto) en lugar de fijarlo. El dominio ya está preparado: el locale pasa a ser un parámetro de `parseMoney` y `formatMoney`, y `Intl.NumberFormat(locale).formatToParts` da los separadores de cada formato. Alternativa para móvil: ingreso tipo caja registradora, que elimina los separadores y con ellos la ambigüedad |
 
 ---
 
