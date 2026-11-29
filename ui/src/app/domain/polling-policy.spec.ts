@@ -53,5 +53,11 @@ describe('polling-policy', () => {
     it('rechaza un tiempo transcurrido negativo', () => {
       expect(() => nextPollStep('pending', -1)).toThrowError(RangeError);
     });
+
+    it('rechaza un intervalo o un límite que no sean positivos: garantiza que el seguimiento termine', () => {
+      expect(() => nextPollStep('pending', 0, { intervalMs: 0, timeoutMs: 15000 })).toThrowError(RangeError);
+      expect(() => nextPollStep('pending', 0, { intervalMs: -500, timeoutMs: 15000 })).toThrowError(RangeError);
+      expect(() => nextPollStep('pending', 0, { intervalMs: 500, timeoutMs: 0 })).toThrowError(RangeError);
+    });
   });
 });

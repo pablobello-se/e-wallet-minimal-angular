@@ -5,7 +5,6 @@ import {
   toAccount,
   toApiNewTransaction,
   toApiNewTransfer,
-  toPendingLeg,
   toTransaction,
   toTransferSnapshot,
 } from './mappers';
@@ -105,22 +104,6 @@ describe('mappers', () => {
       expect(() => toTransaction(transactionDto({ currency: 'BRL' }))).toThrowError(MappingError);
       expect(() => toTransaction(transactionDto({ direction: 'sideways' }))).toThrowError(MappingError);
       expect(() => toTransaction(transactionDto({ createdAt: 'ayer' }))).toThrowError(MappingError);
-    });
-  });
-
-  describe('toPendingLeg()', () => {
-    it('arma la pata pendiente que usa summarizeBalance', () => {
-      expect(toPendingLeg(toTransaction(outLegDto))).toEqual({
-        id: 'transfer-1-out',
-        accountId: 'acc-1',
-        direction: 'out',
-        amount: money(50000, 'ARS'),
-      });
-    });
-
-    it('devuelve null si no es una pata de transferencia pendiente', () => {
-      expect(toPendingLeg(toTransaction(transactionDto()))).toBe(null);
-      expect(toPendingLeg(toTransaction({ ...outLegDto, status: 'completed' }))).toBe(null);
     });
   });
 
