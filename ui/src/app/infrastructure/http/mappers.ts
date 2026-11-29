@@ -8,7 +8,6 @@
  */
 
 import { Account } from '../../domain/account';
-import { PendingLeg } from '../../domain/balance';
 import { Currency, fromApiAmount, isCurrency, toApiAmount } from '../../domain/money';
 import {
   Category,
@@ -78,19 +77,6 @@ export function toTransaction(dto: TransactionDto): Transaction {
     counterpartAccountId: dto.counterpartAccountId,
     transferId: dto.transferId,
     createdAt: date(dto.createdAt, context),
-  };
-}
-
-/** La pata pendiente que usa `summarizeBalance`, o `null` si el movimiento no es una pata `pending`. */
-export function toPendingLeg(transaction: Transaction): PendingLeg | null {
-  if (transaction.type !== 'transfer' || transaction.status !== 'pending' || transaction.direction === null) {
-    return null;
-  }
-  return {
-    id: transaction.id,
-    accountId: transaction.accountId,
-    direction: transaction.direction,
-    amount: transaction.amount,
   };
 }
 

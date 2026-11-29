@@ -9,6 +9,17 @@ import { Scheduler } from './application/ports/scheduler';
 import { SessionStore } from './application/ports/session-store';
 import { TransactionsRepository } from './application/ports/transactions-repository';
 import { TransfersRepository } from './application/ports/transfers-repository';
+import {
+  CreateTransaction,
+  CreateTransfer,
+  ListAccounts,
+  ListTransactions,
+  Login,
+  Logout,
+  RestoreSession,
+  TrackTransfer,
+  UpdateTransactionMetadata,
+} from './application/use-cases';
 import { routes } from './app.routes';
 import { UnavailableAccountDirectory } from './infrastructure/directory/unavailable-account-directory';
 import { authInterceptor } from './infrastructure/http/auth.interceptor';
@@ -38,5 +49,45 @@ export const appConfig: ApplicationConfig = {
     { provide: SessionStore, useClass: BrowserSessionStore },
     { provide: Scheduler, useClass: BrowserScheduler },
     { provide: AccountDirectory, useClass: UnavailableAccountDirectory },
+
+    // Casos de uso: TypeScript puro, sin @Injectable. Se construyen con los ports que necesitan.
+    // Son singletons: el single-flight de CreateTransfer y CreateTransaction vale para toda la app.
+    { provide: Login, useFactory: (a: AuthGateway, s: SessionStore) => new Login(a, s), deps: [AuthGateway, SessionStore] },
+    { provide: Logout, useFactory: (s: SessionStore) => new Logout(s), deps: [SessionStore] },
+    {
+      provide: RestoreSession,
+      useFactory: (a: AuthGateway, s: SessionStore) => new RestoreSession(a, s),
+      deps: [AuthGateway, SessionStore],
+    },
+    {
+      provide: ListAccounts,
+      useFactory: (a: AccountsRepository, t: TransactionsRepository) => new ListAccounts(a, t),
+      deps: [AccountsRepository, TransactionsRepository],
+    },
+    {
+      provide: ListTransactions,
+      useFactory: (t: TransactionsRepository) => new ListTransactions(t),
+      deps: [TransactionsRepository],
+    },
+    {
+      provide: CreateTransaction,
+      useFactory: (t: TransactionsRepository) => new CreateTransaction(t),
+      deps: [TransactionsRepository],
+    },
+    {
+      provide: UpdateTransactionMetadata,
+      useFactory: (t: TransactionsRepository) => new UpdateTransactionMetadata(t),
+      deps: [TransactionsRepository],
+    },
+    {
+      provide: CreateTransfer,
+      useFactory: (t: TransfersRepository, d: AccountDirectory) => new CreateTransfer(t, d),
+      deps: [TransfersRepository, AccountDirectory],
+    },
+    {
+      provide: TrackTransfer,
+      useFactory: (t: TransfersRepository, s: Scheduler) => new TrackTransfer(t, s),
+      deps: [TransfersRepository, Scheduler],
+    },
   ],
 };

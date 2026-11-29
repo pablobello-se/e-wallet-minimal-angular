@@ -1,5 +1,6 @@
-import { mergePending, PendingLeg, summarizeBalance } from './balance';
+import { mergePending, PendingLeg, pendingLegOf, summarizeBalance } from './balance';
 import { CurrencyMismatchError, money } from './money';
+import { Transaction } from './transaction';
 
 const ars = (minor: number) => money(minor, 'ARS');
 
@@ -11,6 +12,38 @@ const leg = (
 ): PendingLeg => ({ id, accountId, direction, amount: ars(minor) });
 
 describe('balance', () => {
+  describe('pendingLegOf()', () => {
+    const transaction = (overrides: Partial<Transaction> = {}): Transaction => ({
+      id: 'transfer-1-out',
+      accountId: 'acc-1',
+      type: 'transfer',
+      direction: 'out',
+      amount: ars(50000),
+      category: 'transfer',
+      description: '',
+      status: 'pending',
+      counterpartAccountId: 'acc-ana',
+      transferId: 'transfer-1',
+      createdAt: new Date('2026-11-29T12:00:00Z'),
+      ...overrides,
+    });
+
+    it('arma la pata pendiente de una transferencia pending', () => {
+      expect(pendingLegOf(transaction())).toEqual({
+        id: 'transfer-1-out',
+        accountId: 'acc-1',
+        direction: 'out',
+        amount: ars(50000),
+      });
+    });
+
+    it('devuelve null para ingresos, gastos y transferencias ya liquidadas', () => {
+      expect(pendingLegOf(transaction({ type: 'expense', direction: null }))).toBe(null);
+      expect(pendingLegOf(transaction({ status: 'completed' }))).toBe(null);
+      expect(pendingLegOf(transaction({ status: 'failed' }))).toBe(null);
+    });
+  });
+
   describe('summarizeBalance()', () => {
     it('sin pendientes, el disponible es igual al saldo', () => {
       expect(summarizeBalance('acc-1', ars(85500000), [])).toEqual({

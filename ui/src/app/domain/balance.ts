@@ -16,6 +16,7 @@
  */
 
 import { Money, subtract, add, zero } from './money';
+import { Transaction } from './transaction';
 
 /** Una pata de una transferencia en estado `pending`, en la moneda de su cuenta. */
 export interface PendingLeg {
@@ -23,6 +24,19 @@ export interface PendingLeg {
   readonly accountId: string;
   readonly direction: 'in' | 'out';
   readonly amount: Money;
+}
+
+/** La pata pendiente de un movimiento, o `null` si el movimiento no es una pata de transferencia `pending`. */
+export function pendingLegOf(transaction: Transaction): PendingLeg | null {
+  if (transaction.type !== 'transfer' || transaction.status !== 'pending' || transaction.direction === null) {
+    return null;
+  }
+  return {
+    id: transaction.id,
+    accountId: transaction.accountId,
+    direction: transaction.direction,
+    amount: transaction.amount,
+  };
 }
 
 /** Las cuatro cifras del glosario de DECISIONS.md. */

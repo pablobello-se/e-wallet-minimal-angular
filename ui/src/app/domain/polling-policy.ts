@@ -50,6 +50,11 @@ export function nextPollStep(
   if (elapsedMs < 0) {
     throw new RangeError(`El tiempo transcurrido no puede ser negativo: ${elapsedMs}`);
   }
+  // Con intervalo y límite positivos, cada espera hace avanzar el tiempo y el límite siempre se alcanza:
+  // es lo que garantiza que el loop de `TrackTransfer` termine.
+  if (config.intervalMs <= 0 || config.timeoutMs <= 0) {
+    throw new RangeError(`Intervalo y límite deben ser positivos: ${config.intervalMs} / ${config.timeoutMs}`);
+  }
 
   if (observation === 'completed' || observation === 'failed') {
     return { action: 'done', status: observation };
