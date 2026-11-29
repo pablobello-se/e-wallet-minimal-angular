@@ -1,0 +1,23 @@
+.shell__toolbar {
+  gap: 12px;
+}
+
+.shell__brand {
+  color: inherit;
+  text-decoration: none;
+  font: var(--mat-sys-title-large);
+}
+
+.shell__spacer {
+  flex: 1;
+}
+
+.shell__user {
+  font: var(--mat-sys-body-medium);
+}
+
+.shell__content {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
