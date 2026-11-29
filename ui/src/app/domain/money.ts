@@ -8,6 +8,10 @@
 export const CURRENCIES = ['ARS', 'USD', 'EUR'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
+export function isCurrency(value: string): value is Currency {
+  return (CURRENCIES as readonly string[]).includes(value);
+}
+
 export interface Money {
   /** Entero en unidades menores: 123456 = 1.234,56 */
   readonly minor: number;
