@@ -1,0 +1,84 @@
+import { computed, inject, Injectable, signal } from '@angular/core';
+
+import { Page } from '../../application/ports/transactions-repository';
+import { ListTransactions } from '../../application/use-cases/list-transactions';
+import { DomainError } from '../../domain/errors';
+import { Transaction } from '../../domain/transaction';
+import { AccountsStore } from '../accounts/accounts.store';
+import { hasActiveFilters, toQuery, TransactionFilters } from './transaction-filters';
+import { toRow, TransactionRow } from './transaction-row';
+
+/**
+ * - `empty`: el usuario no tiene movimientos.
+ * - `no-results`: hay filtros y ningún movimiento los cumple.
+ * - `out-of-range`: la página pedida ya no existe (un link viejo, o se borraron movimientos).
+ */
+export type TransactionsStatus = 'loading' | 'error' | 'empty' | 'no-results' | 'out-of-range' | 'ready';
+
+interface Loaded {
+  readonly filters: TransactionFilters;
+  readonly page: Page<Transaction>;
+}
+
+/**
+ * Estado del listado de movimientos. Los filtros no viven acá sino en la URL: la página los lee y llama a
+ * `load`. El store solo guarda la última página cargada, con los filtros con que se pidió.
+ */
+@Injectable({ providedIn: 'root' })
+export class TransactionsStore {
+  private readonly listTransactions = inject(ListTransactions);
+  private readonly accounts = inject(AccountsStore);
+
+  private readonly _loaded = signal<Loaded | null>(null);
+  private readonly _error = signal<DomainError | null>(null);
+  private readonly _loading = signal(false);
+
+  /** Para descartar respuestas viejas: al escribir en la búsqueda se pueden superponer consultas. */
+  private requestId = 0;
+  private lastFilters: TransactionFilters | null = null;
+
+  readonly error = this._error.asReadonly();
+  readonly total = computed(() => this._loaded()?.page.total ?? 0);
+  /** Cargando otra página o filtro, con la anterior visible: no se vuelve al estado de carga. */
+  readonly refreshing = computed(() => this._loading() && this._loaded() !== null);
+
+  /** Las cuentas propias definen qué transferencias son "entre tus cuentas" y los nombres de cuenta. */
+  readonly rows = computed<TransactionRow[]>(() => {
+    const loaded = this._loaded();
+    if (!loaded) return [];
+    const byId = new Map(this.accounts.accounts().map(({ account }) => [account.id, account]));
+    return loaded.page.items.map((t) => toRow(t, byId));
+  });
+
+  readonly status = computed<TransactionsStatus>(() => {
+    const loaded = this._loaded();
+    if (!loaded) return this._error() ? 'error' : 'loading';
+    // Sin las cuentas, una transferencia interna se vería como enviada a un tercero.
+    if (this.accounts.status() === 'loading') return 'loading';
+    if (loaded.page.items.length > 0) return 'ready';
+    if (loaded.page.total > 0) return 'out-of-range';
+    return hasActiveFilters(loaded.filters) ? 'no-results' : 'empty';
+  });
+
+  async load(filters: TransactionFilters): Promise<void> {
+    this.lastFilters = filters;
+    const id = ++this.requestId;
+    this._loading.set(true);
+    const result = await this.listTransactions.execute(toQuery(filters));
+    if (id !== this.requestId) return;
+    this._loading.set(false);
+
+    if (result.ok) {
+      this._loaded.set({ filters, page: result.value });
+      this._error.set(null);
+    } else {
+      // No se conserva la página anterior: era de otros filtros, y mostrarla confundiría.
+      this._loaded.set(null);
+      this._error.set(result.error);
+    }
+  }
+
+  retry(): Promise<void> {
+    return this.lastFilters ? this.load(this.lastFilters) : Promise.resolve();
+  }
+}

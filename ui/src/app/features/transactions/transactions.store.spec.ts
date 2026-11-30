@@ -1,0 +1,151 @@
+import { TestBed } from '@angular/core/testing';
+
+import { Scheduler } from '../../application/ports/scheduler';
+import { Page } from '../../application/ports/transactions-repository';
+import {
+  Deferred,
+  FakeAccountsRepository,
+  FakeScheduler,
+  FakeTransactionsRepository,
+} from '../../application/testing/fakes';
+import { ListAccounts } from '../../application/use-cases/list-accounts';
+import { ListTransactions } from '../../application/use-cases/list-transactions';
+import { OperationFailed } from '../../application/ports/operation-failed';
+import { money } from '../../domain/money';
+import { Transaction } from '../../domain/transaction';
+import { AccountsStore } from '../accounts/accounts.store';
+import { DEFAULT_FILTERS } from './transaction-filters';
+import { TransactionsStore } from './transactions.store';
+
+const ars = (minor: number) => money(minor, 'ARS');
+
+const expense: Transaction = {
+  id: 'txn-1',
+  accountId: 'acc-1',
+  type: 'expense',
+  direction: null,
+  amount: ars(100000),
+  category: 'groceries',
+  description: 'Super',
+  status: 'completed',
+  counterpartAccountId: null,
+  transferId: null,
+  createdAt: new Date('2026-11-29T12:00:00Z'),
+};
+
+const pageOf = (items: Transaction[], total = items.length, page = 1): Page<Transaction> => ({
+  items,
+  page,
+  pageSize: 10,
+  total,
+});
+
+describe('TransactionsStore', () => {
+  let accounts: FakeAccountsRepository;
+  let transactions: FakeTransactionsRepository;
+  let store: TransactionsStore;
+
+  beforeEach(async () => {
+    accounts = new FakeAccountsRepository();
+    transactions = new FakeTransactionsRepository();
+    accounts.accounts = [{ id: 'acc-1', name: 'Cuenta Pesos', currency: 'ARS', ledger: ars(0) }];
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ListAccounts, useValue: new ListAccounts(accounts, transactions) },
+        { provide: ListTransactions, useValue: new ListTransactions(transactions) },
+        { provide: Scheduler, useValue: new FakeScheduler() },
+      ],
+    });
+    await TestBed.inject(AccountsStore).load();
+    store = TestBed.inject(TransactionsStore);
+  });
+
+  it('empieza cargando', () => {
+    expect(store.status()).toBe('loading');
+  });
+
+  it('pide a la API la página con los filtros', async () => {
+    await store.load({ ...DEFAULT_FILTERS, type: 'expense', page: 2 });
+
+    expect(transactions.lastQuery).toEqual({ type: 'expense', page: 2, pageSize: 10 });
+  });
+
+  it('arma las filas con el nombre de la cuenta', async () => {
+    transactions.page = pageOf([expense], 31);
+
+    await store.load(DEFAULT_FILTERS);
+
+    expect(store.status()).toBe('ready');
+    expect(store.rows()[0].accountName).toBe('Cuenta Pesos');
+    expect(store.total()).toBe(31);
+  });
+
+  it('sin movimientos y sin filtros: vacío', async () => {
+    await store.load(DEFAULT_FILTERS);
+
+    expect(store.status()).toBe('empty');
+  });
+
+  it('sin movimientos con filtros: sin resultados', async () => {
+    await store.load({ ...DEFAULT_FILTERS, search: 'nada' });
+
+    expect(store.status()).toBe('no-results');
+  });
+
+  it('una página vacía con movimientos en otras: fuera de rango', async () => {
+    transactions.page = pageOf([], 12, 9);
+
+    await store.load({ ...DEFAULT_FILTERS, page: 9 });
+
+    expect(store.status()).toBe('out-of-range');
+  });
+
+  it('si falla, el estado es error', async () => {
+    transactions.list = () => Promise.reject(new OperationFailed({ kind: 'network' }));
+
+    await store.load(DEFAULT_FILTERS);
+
+    expect(store.status()).toBe('error');
+    expect(store.error()).toEqual({ kind: 'network' });
+  });
+
+  it('retry repite la última consulta', async () => {
+    transactions.list = () => Promise.reject(new OperationFailed({ kind: 'network' }));
+    await store.load({ ...DEFAULT_FILTERS, status: 'pending' });
+
+    transactions.list = FakeTransactionsRepository.prototype.list;
+    await store.retry();
+
+    expect(store.status()).toBe('no-results');
+    expect(transactions.lastQuery?.status).toBe('pending');
+  });
+
+  it('mientras carga otros filtros, sigue mostrando la página anterior', async () => {
+    transactions.page = pageOf([expense]);
+    await store.load(DEFAULT_FILTERS);
+
+    const next = new Deferred<Page<Transaction>>();
+    transactions.list = () => next.promise;
+    void store.load({ ...DEFAULT_FILTERS, type: 'income' });
+
+    expect(store.status()).toBe('ready');
+    expect(store.refreshing()).toBe(true);
+  });
+
+  it('descarta la respuesta de una consulta vieja', async () => {
+    const slow = new Deferred<Page<Transaction>>();
+    const fast = new Deferred<Page<Transaction>>();
+    const pending = [slow, fast];
+    transactions.list = () => pending.shift()!.promise;
+
+    const first = store.load(DEFAULT_FILTERS);
+    const second = store.load({ ...DEFAULT_FILTERS, search: 'super' });
+    fast.resolve(pageOf([expense]));
+    await second;
+    slow.resolve(pageOf([]));
+    await first;
+
+    expect(store.rows().length).toBe(1);
+  });
+});

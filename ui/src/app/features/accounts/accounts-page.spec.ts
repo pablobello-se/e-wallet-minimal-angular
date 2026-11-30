@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { Scheduler } from '../../application/ports/scheduler';
 import { FakeAccountsRepository, FakeScheduler, FakeTransactionsRepository } from '../../application/testing/fakes';
@@ -32,6 +33,7 @@ describe('AccountsPage', () => {
     await TestBed.configureTestingModule({
       imports: [AccountsPage],
       providers: [
+        provideRouter([]),
         { provide: ListAccounts, useValue: new ListAccounts(accounts, transactions) },
         // Un reloj que nunca avanza: sin refrescos automáticos durante el test.
         { provide: Scheduler, useValue: { wait: () => new Promise(() => {}), now: () => 0 } },
