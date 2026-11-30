@@ -4,9 +4,13 @@ import { NewTransaction, Page } from '../../application/ports/transactions-repos
 import { CreateTransaction } from '../../application/use-cases/create-transaction';
 import { ListTransactions } from '../../application/use-cases/list-transactions';
 import { SubmitResult } from '../../application/use-cases/result';
+import {
+  UpdateMetadataResult,
+  UpdateTransactionMetadata,
+} from '../../application/use-cases/update-transaction-metadata';
 import { DomainError } from '../../domain/errors';
 import { zero } from '../../domain/money';
-import { Transaction } from '../../domain/transaction';
+import { MetadataChanges, Transaction, validateMetadataEdit } from '../../domain/transaction';
 import { Violation } from '../../domain/transfer-policy';
 import { AccountsStore } from '../accounts/accounts.store';
 import { hasActiveFilters, toQuery, TransactionFilters } from './transaction-filters';
@@ -32,6 +36,7 @@ interface Loaded {
 export class TransactionsStore {
   private readonly listTransactions = inject(ListTransactions);
   private readonly createTransaction = inject(CreateTransaction);
+  private readonly updateTransactionMetadata = inject(UpdateTransactionMetadata);
   private readonly accounts = inject(AccountsStore);
 
   private readonly _loaded = signal<Loaded | null>(null);
@@ -101,5 +106,43 @@ export class TransactionsStore {
       void this.retry();
     }
     return result;
+  }
+
+  /** Un movimiento de la página cargada, para editarlo. */
+  find(id: string): Transaction | null {
+    return this._loaded()?.page.items.find((t) => t.id === id) ?? null;
+  }
+
+  /**
+   * Edición optimista de categoría y descripción: la lista muestra el cambio al instante y, si el `PATCH`
+   * falla, se restaura el valor anterior. Es el único lugar optimista de la app, porque es el único donde
+   * equivocarse no afecta al dinero: lo peor es que una etiqueta se vea mal por un instante.
+   */
+  async updateMetadata(id: string, changes: MetadataChanges): Promise<UpdateMetadataResult> {
+    const original = this.find(id);
+    if (!original) return { kind: 'failed', error: { kind: 'not-found', resource: 'transaction' } };
+
+    // Lo que viola una regla no se muestra ni por un instante.
+    const violations = validateMetadataEdit(original, changes);
+    if (violations.length > 0) return { kind: 'invalid', violations };
+
+    const optimistic: Transaction = { ...original, ...changes };
+    this.replace(original, optimistic);
+
+    const result = await this.updateTransactionMetadata.execute(original, changes);
+    // Solo si la fila sigue siendo la optimista: si la lista se recargó mientras tanto, sus datos son más
+    // nuevos que los nuestros, y no se pisan.
+    if (result.kind === 'saved') this.replace(optimistic, result.transaction);
+    if (result.kind === 'failed') this.replace(optimistic, original);
+    return result;
+  }
+
+  /** Reemplaza `current` por `next` en la página cargada, comparando por referencia. */
+  private replace(current: Transaction, next: Transaction): void {
+    this._loaded.update((loaded) =>
+      loaded && loaded.page.items.includes(current)
+        ? { ...loaded, page: { ...loaded.page, items: loaded.page.items.map((t) => (t === current ? next : t)) } }
+        : loaded,
+    );
   }
 }

@@ -117,6 +117,18 @@
             @if (row.statusLabel) {
               <p class="movement__status" [class]="'movement__status--' + row.status">{{ row.statusLabel }}</p>
             }
+            <!-- Las transferencias no se editan: no se ofrece el botón, en lugar de dejar que la API responda 400. -->
+            @if (row.editable) {
+              <button
+                mat-button
+                type="button"
+                class="movement__edit"
+                [attr.aria-label]="'Editar ' + row.title"
+                (click)="openEdit(row.id)"
+              >
+                Editar
+              </button>
+            }
           </div>
         </li>
       }
