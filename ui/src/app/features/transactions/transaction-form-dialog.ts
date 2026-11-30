@@ -1,7 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ErrorStateMatcher } from '@angular/material/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -13,6 +12,7 @@ import { Account } from '../../domain/account';
 import { formatMoney, parseMoney } from '../../domain/money';
 import { categoriesFor, Category, categoryLabel } from '../../domain/transaction';
 import { MAX_DESCRIPTION_LENGTH, validateTransaction } from '../../domain/transfer-policy';
+import { mirrorDomainError, showWhenInvalid } from '../../shared/ui/domain-error';
 import { errorMessage } from '../../shared/ui/error-message';
 import { MoneyPipe } from '../../shared/ui/money.pipe';
 import { parseErrorMessage, violationMessage } from '../../shared/ui/violation-message';
@@ -66,8 +66,7 @@ export class TransactionFormDialog {
    */
   protected readonly amountControl = new FormControl('', { nonNullable: true });
   protected readonly amountText = toSignal(this.amountControl.valueChanges, { initialValue: '' });
-  /** Muestra el error apenas existe: cuándo mostrarlo ya lo decide `amountError`. */
-  protected readonly showWhenInvalid: ErrorStateMatcher = { isErrorState: (control) => !!control?.invalid };
+  protected readonly showWhenInvalid = showWhenInvalid;
   private readonly amountTouched = signal(false);
   protected readonly category = signal<Category>('other');
   protected readonly description = signal('');
@@ -125,13 +124,7 @@ export class TransactionFormDialog {
     // El disponible que valida el gasto tiene que estar fresco.
     void this.accounts.load();
 
-    effect(() => {
-      // Cada cambio de valor revalida el control y borra los errores, aunque el mensaje siga siendo el
-      // mismo: leer el texto hace que el effect corra en cada tecla y los vuelva a poner.
-      this.amountText();
-      const error = this.amountError();
-      this.amountControl.setErrors(error ? { domain: error } : null);
-    });
+    mirrorDomainError(this.amountControl, this.amountError);
   }
 
   protected setType(type: FormType): void {

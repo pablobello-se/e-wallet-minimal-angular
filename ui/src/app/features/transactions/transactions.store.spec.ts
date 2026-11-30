@@ -235,4 +235,31 @@ describe('TransactionsStore', () => {
       expect(store.rows()[0].title).toBe('Recargado');
     });
   });
+
+  it('cuando una transferencia que muestra como en proceso se liquida, recarga la página', async () => {
+    const pendingOut: Transaction = {
+      ...expense,
+      id: 'transfer-1-out',
+      type: 'transfer',
+      direction: 'out',
+      category: 'transfer',
+      status: 'pending',
+      counterpartAccountId: 'acc-ana',
+      transferId: 'transfer-1',
+    };
+    transactions.pending = [pendingOut];
+    await TestBed.inject(AccountsStore).load();
+    transactions.page = pageOf([pendingOut]);
+    await store.load(DEFAULT_FILTERS);
+    TestBed.tick();
+
+    // Se liquidó: el próximo refresco de cuentas ya no la trae como pendiente.
+    transactions.pending = [];
+    transactions.page = pageOf([{ ...pendingOut, status: 'completed' }]);
+    await TestBed.inject(AccountsStore).load();
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(store.rows()[0].statusLabel).toBe(null);
+  });
 });
