@@ -1,6 +1,6 @@
 # Uso de IA
 
-> Este documento empieza **antes de implementar**, con lo que pasó en el análisis y la toma de decisiones. La sección [Implementación](#5-implementación) se completa durante el desarrollo.
+> Este documento empieza **antes de implementar**, con lo que pasó en el análisis y la toma de decisiones, y sigue con un registro por paso de la [implementación](#5-implementación).
 
 **Herramienta:** Claude Code (Opus) dentro de VS Code, con acceso de lectura al repo.
 
@@ -28,8 +28,8 @@ El orden fue siempre el mismo: **mi lectura → contexto → análisis de la IA 
 
 - **Mi propia lectura de la consigna y de la API:** alcance, prioridades y los tres puntos ambiguos, como punto de partida del análisis.
 - **Un documento de contexto vivo** (fuera del repo) con las reglas de trabajo, los hallazgos sobre la API, las decisiones tomadas y el plan. Cada sesión parte de ahí, no de la memoria de la conversación anterior.
-- **`CLAUDE.md`** en el repo, con las reglas de arquitectura (qué capa puede importar qué), para que el código generado las respete. *(A crear en el setup.)*
-- **El MCP de Angular** (`ng mcp`), para que la IA consulte la documentación y las prácticas actuales de Angular 20 en lugar de depender de lo que recuerda. *(A configurar en el setup.)*
+- **[`CLAUDE.md`](../CLAUDE.md)** en el repo, con las reglas de arquitectura (qué capa puede importar qué) y de testing, para que el código generado las respete.
+- **El MCP de Angular** (`ng mcp`, en [`.mcp.json`](../.mcp.json)), para que la IA consulte la documentación y las prácticas actuales de Angular 20 en lugar de depender de lo que recuerda.
 
 ### Reglas de trabajo con la IA
 
@@ -78,9 +78,9 @@ Este hallazgo une las ambigüedades 2 y 3. Detalle en [DECISIONS: fondos insufic
 
 ## 5. Implementación
 
-> Se completa durante el desarrollo, un registro por paso:
+> Un registro por paso: **qué se pidió → qué generó la IA → qué cuestioné o se corrigió → cómo se verificó.**
 >
-> **Paso → qué se pidió → qué generó la IA → qué revisé o corregí → cómo se verificó.**
+> El modo de trabajo fue el mismo en todos los pasos: la IA escribe primero el test y lo corre en rojo, después el código y lo corre en verde; yo reviso cada archivo, pregunto lo que no entiendo y commiteo. Un paso = una rama = un PR.
 
 ### Paso 1: dominio
 
@@ -104,6 +104,69 @@ Este hallazgo une las ambigüedades 2 y 3. Detalle en [DECISIONS: fondos insufic
 | **Lo que cuestioné** | • **Portabilidad de los tests:** pregunté por qué los specs dependían de Jasmine. La IA admitió que la afirmación de DECISIONS ("migrar sería casi solo configuración") no era del todo cierta, y desde ahí los specs usan solo lo común a Jasmine, Jest y Vitest. <br>• **`signedAmount`:** pregunté para qué servía si la API calcula los saldos. La IA reconoció que nadie la usaba y que lo que la lista necesita es solo saber si suma o resta: se reemplazó por `isCredit`. <br>• **Nombres:** pedí explicación de *unidades menores* y *ledger*; *ledger* se sumó al glosario |
 | **Lo que encontré yo** | Preguntando si el saldo disponible contaba como el bonus *optimistic updates* (no cuenta: es conservador, no optimista), surgió el único lugar donde sí es seguro aplicarlo: la edición de categoría y descripción, que no toca dinero. Quedó como decisión (ver [DECISIONS: qué se puede editar](./DECISIONS.md#qué-se-puede-editar)) |
 | **Verificación** | 107 tests en verde. El dominio no importa Angular ni RxJS (chequeado sobre los imports) |
+
+
+### Paso 2: aplicación e infraestructura
+
+| | |
+|---|---|
+| **Qué se pidió** | Los ports, los DTOs, los mappers y `mapApiError`; después los adapters (HTTP, sesión, reloj), el interceptor y el composition root; por último los casos de uso. En tres partes, cada una revisada antes de seguir |
+| **Qué generó la IA** | Tests y código de cada parte. Propuso los ports como clases abstractas en lugar del `InjectionToken` planificado, y que los casos de uso devuelvan el resultado como dato en lugar de lanzar (ver [DECISIONS: qué cambió](./DECISIONS.md#aplicación-e-infraestructura)) |
+| **Lo que cuestioné** | • **`for (;;)` en `TrackTransfer`:** pregunté si era un bug. La IA explicó que el loop termina porque `nextPollStep` siempre devuelve "terminado" o "agotado", pero reconoció que con una configuración inválida (intervalo o límite ≤ 0) nunca terminaría. Se agregó esa validación en el dominio, con tests. <br>• **Conceptos:** dónde quedan los *ports* y los *adapters* en la estructura, si el polling cuenta como caso de uso, y por qué la app no necesita un proxy (la API tiene CORS abierto). Las respuestas quedaron reflejadas en [ARCHITECTURE](./ARCHITECTURE.md#vocabulario) |
+| **Correcciones** | Errores del código generado que encontraron el compilador o la revisión: un tipo de categoría que no estrechaba en los mappers, un test de paginación que necesitaba esperar una vuelta más del event loop y una expresión condicional sin sentido en un repositorio |
+| **Verificación** | Las respuestas reales de la API, consultadas con `curl`, coinciden con los DTOs. Tests en verde |
+
+### Paso 3: login y sesión
+
+| | |
+|---|---|
+| **Qué se pidió** | Login, guards, sesión y barra superior |
+| **Qué generó la IA** | Además de lo pedido, señaló tres riesgos y los resolvió con tests: un loop login ↔ inicio después de que el interceptor limpia la sesión por un 401 (los guards miran el token, no solo el usuario cargado); un *open redirect* con el `returnUrl` (`safeReturnUrl` acepta solo rutas internas); y qué hacer si validar la sesión falla por la red (se deja entrar) |
+| **Lo que revisé** | Las tres decisiones; quedaron documentadas en [DECISIONS: sesión](./DECISIONS.md#sesión) |
+| **Verificación** | Tests de guards, de la página de login y de `safeReturnUrl`, y prueba manual |
+
+### Paso 4: cuentas
+
+| | |
+|---|---|
+| **Qué se pidió** | La pantalla de cuentas con el disponible como número principal |
+| **Qué generó la IA** | `AccountsStore` con refresco automático mientras hay pendientes, y la pantalla con estados de carga, error, vacío y "saldo negativo" |
+| **Lo que cuestioné** | Qué es un *store*, si en Angular es un servicio. La explicación (es un servicio cuyo rol es el estado de pantalla, el *presenter* liviano de Clean) quedó en el [vocabulario de ARCHITECTURE](./ARCHITECTURE.md#vocabulario) |
+| **Correcciones** | Dos tests mal planteados por la IA: uno no consideraba que el reloj falso avanza solo, y otro normalizaba también el espacio duro que pone `Intl` |
+| **Verificación** | 208 tests en verde y prueba manual contra la API |
+
+### Paso 5: movimientos
+
+| | |
+|---|---|
+| **Qué se pidió** | El listado con filtros en la URL, búsqueda con debounce y paginación |
+| **Qué generó la IA** | Los filtros como funciones puras (de la URL a la consulta y de vuelta), las filas armadas con las reglas del dominio y el store. Agregó estados que el plan no tenía: página inexistente y cuenta inexistente en la URL |
+| **Correcciones** | Tres tests mal escritos por la IA, no del código: una expectativa que no consideraba un filtro activo, un espacio común en lugar del espacio duro de `Intl` y un test que no disparaba la detección de cambios después de navegar |
+| **Pendiente que quedó abierto** | La IA marcó que el listado no se refrescaba solo con transferencias pendientes y propuso resolverlo en el paso 7, donde nacen. Se cerró ahí |
+| **Verificación** | 248 tests en verde y prueba manual: recargar con filtros mantiene la vista |
+
+### Paso 6: alta y edición de movimientos
+
+| | |
+|---|---|
+| **Qué se pidió** | El alta de ingresos y gastos, y la edición optimista de categoría y descripción |
+| **Qué generó la IA** | El diálogo de alta con la vista previa del monto, `categoriesFor` en el dominio (D13 estaba decidido pero no implementado) y la edición optimista con rollback |
+| **Correcciones por test** | • **Accesibilidad:** el test mostró que `matInput` pisaba el `aria-invalid` del template, porque solo marca el campo si tiene un `FormControl`. Se agregó el control, solo para reflejar el error del dominio. <br>• **Un error que desaparecía:** al seguir escribiendo, el control se revalidaba y borraba el error aunque el mensaje no cambiara. La IA lo encontró al revisar su propio código y lo cubrió con un test |
+| **Correcciones en la revisión** | Un aviso del compilador (NG8107) reveló un tipo que no admitía `null` cuando sí podía serlo; y la IA reemplazó una división con decimales en un template por el pipe de dinero antes de correr los tests |
+| **Verificación** | 276 tests en verde y prueba manual: un gasto mayor al disponible no se envía y un doble click genera un solo `POST` |
+
+### Paso 7: transferencia
+
+| | |
+|---|---|
+| **Qué se pidió** | El flujo completo: formulario, confirmación, envío, seguimiento y resultado |
+| **Qué generó la IA** | Reutilizó lo que ya existía con tests (`CreateTransfer`, `TrackTransfer`, `mergePending`, `isPossibleDuplicate`) y agregó el store con las fases del envío, el formulario con los errores por campo y la confirmación. Extrajo a un helper compartido el reflejo de errores del dominio en los controles, que ahora usan los dos formularios, y cerró el pendiente del paso 5 sin agregar otro timer |
+| **Decisiones que tomó la IA y revisé** | No poner una moneda por defecto para otra persona; en la confirmación, "Cancelar" primero y con el foco; no afirmar "no se debitó dinero" en una transferencia fallida, porque la API nunca emite ese estado y no se puede verificar (ver [DECISIONS: qué cambió](./DECISIONS.md#transferencia)) |
+| **Verificación** | 305 tests en verde, incluidos los tres caminos de la prueba manual del plan, y la prueba manual contra la API |
+
+### Documentación
+
+Durante la implementación decidí **no actualizar los documentos en cada paso**: la IA fue anotando los cambios a documentar, y al terminar se aplicaron todos juntos en una rama aparte. Los borradores los redactó la IA a partir de esas notas, del código y del historial de commits; la revisión final es mía.
 
 ---
 

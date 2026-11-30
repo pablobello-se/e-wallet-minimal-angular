@@ -1,6 +1,6 @@
 # Decisiones y trade-offs
 
-> Estas decisiones se tomaron **antes de implementar**, a partir de leer la consigna, el README y el código del `mock-api`, y de probar la API. Al final del desarrollo se agrega la sección "Qué cambió al implementar", con lo que se confirmó, se ajustó o se descartó. Al final de cada ambigüedad, "Dónde se implementa" indica el archivo previsto en el código; si cambia al implementar, se actualiza. La arquitectura completa está en [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+> Estas decisiones se tomaron **antes de implementar**, a partir de leer la consigna, el README y el código del `mock-api`, y de probar la API. La sección [Qué cambió al implementar](#qué-cambió-al-implementar) registra lo que se confirmó, se ajustó o se descartó. Al final de cada ambigüedad, "Dónde se implementa" indica los archivos reales del código. La arquitectura completa está en [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 ---
 
@@ -56,7 +56,12 @@ De resolverlas salen los [principios transversales](#principios-transversales) q
 
 **Preparado para el cambio:** hay un port `AccountDirectory` que hoy siempre responde "moneda desconocida". Si el backend agrega una búsqueda de destinatario, solo cambia el adapter y el dominio pasa a usar la moneda verificada.
 
-**Dónde se implementa:** `domain/transfer-policy.ts` (política de moneda) y `domain/money.ts` (`CurrencyMismatchError`: el propio tipo impide sumar monedas distintas).
+**Dónde se implementa:**
+
+- `domain/transfer-policy.ts`: `validateTransfer` (política de moneda) y `hasCurrencyIncident` (detección después del envío).
+- `domain/money.ts`: `CurrencyMismatchError`. El propio tipo impide sumar monedas distintas.
+- `application/use-cases/create-transfer.ts`: usa la moneda verificada si el `AccountDirectory` la conoce (hoy nunca) y detecta el incidente en la respuesta.
+- `features/transfer/`: el bloqueo se muestra en el campo; para otra persona, la moneda se elige a mano (no hay valor por defecto) y el incidente se avisa en el resultado.
 
 ---
 
@@ -76,15 +81,21 @@ De resolverlas salen los [principios transversales](#principios-transversales) q
 **Decisión:**
 
 - **Polling** de `GET /transfers/:id` cada ~500 ms, hasta ~15 s. El intervalo no depende del 1,5 s de la API: la política es genérica.
-- **Refresco del listado** mientras haya movimientos `pending` visibles, y al volver a la pestaña.
-- **Si se agota el tiempo:** *"Tu transferencia fue aceptada y se está procesando"*. No es un error, porque fue aceptada. **Nunca se ofrece "Reintentar"**: reintentar algo que se ejecutó duplicaría la transferencia.
-- **Si el `POST` no responde** (error de red o timeout): *"No pudimos confirmar si la transferencia se realizó. Revisá tus movimientos antes de volver a intentar."* Es un tercer resultado, **desconocido**, distinto de aceptada y de rechazada.
+- **Refresco mientras haya pendientes:** las cuentas se refrescan solas cada 2 s mientras haya transferencias en proceso (hasta 16 s, por si la API se reinició y la pendiente quedó colgada) y al volver a la pestaña. El listado de movimientos se recarga cuando una pata que muestra "En proceso" deja de estar pendiente, sin un timer propio.
+- **Si se agota el tiempo:** *"Sigue en proceso. Se va a completar sola: la vas a ver en tus movimientos."* No es un error, porque fue aceptada. **Nunca se ofrece "Reintentar"**: reintentar algo que se ejecutó duplicaría la transferencia.
+- **Si el `POST` no responde** (error de red, timeout de 15 s o un 5xx): *"No recibimos respuesta y no sabemos si se realizó. Revisá tus movimientos antes de volver a intentarlo."* Es un tercer resultado, **desconocido**, distinto de aceptada y de rechazada.
 - **Un error de red durante el polling** no significa que la transferencia falló: se sigue consultando hasta el límite.
-- **`failed` está contemplado** aunque hoy no ocurra: *"La transferencia fue rechazada. No se debitó dinero de tu cuenta."*
+- **`failed` está contemplado** aunque hoy no ocurra: *"Falló. Revisá tus movimientos para ver el estado de tus cuentas."*
 
 **Por qué no optimista:** mostrar `completed` antes de que lo sea es mentirle al usuario sobre su dinero. Lo que sí cambia de inmediato es el saldo disponible, y no es optimista: la transferencia pendiente existe de verdad en la API (ver ambigüedad 3).
 
-**Dónde se implementa:** `domain/polling-policy.ts` es una función pura, `nextPollStep(observación, tiempo transcurrido) → esperar | terminado | agotado`, que se testea sin timers reales. El timer real está detrás de un port `Scheduler`, que en los tests se reemplaza por uno falso.
+**Dónde se implementa:**
+
+- `domain/polling-policy.ts`: `nextPollStep(observación, tiempo transcurrido, config) → esperar | terminado | agotado`, una función pura que se testea sin timers reales.
+- `domain/errors.ts`: `SendOutcome` (aceptada / rechazada / desconocida) y `sendOutcomeFromError`.
+- `application/use-cases/track-transfer.ts`: el loop de consultas, cancelable con un `AbortSignal`. El timer real está detrás del port `Scheduler` (`BrowserScheduler`), que en los tests se reemplaza por uno falso.
+- `features/transfer/transfer.store.ts`: las fases del envío (enviando, procesando, terminada, desconocida), que la pantalla anuncia con `aria-live`.
+- `features/accounts/accounts.store.ts` y `features/transactions/transactions.store.ts`: los refrescos mientras hay pendientes.
 
 ---
 
@@ -106,7 +117,7 @@ De resolverlas salen los [principios transversales](#principios-transversales) q
    - Las entrantes pendientes no suman, porque es plata que todavía no llegó.
    - Las `failed` no restan, porque no debitan.
 2. **Validación en línea** contra el disponible, con el disponible visible junto al campo. Un monto **igual** al disponible se permite, porque es la misma regla que aplica la API.
-3. **Si hay pendientes, el mensaje explica la diferencia:** *"Fondos insuficientes. Disponible: $355.000 (tenés $500.000 en transferencias en proceso)."*
+3. **El mensaje dice el disponible:** *"Supera tu disponible de $ 355.000,00."* El detalle de la diferencia (saldo, en proceso y por acreditar) se ve en Cuentas.
 4. **Si igual llega un 422:**
    - se refrescan saldos y pendientes;
    - se **conservan los datos del formulario**;
@@ -116,7 +127,13 @@ De resolverlas salen los [principios transversales](#principios-transversales) q
 6. **Si el saldo queda negativo por algo ocurrido fuera de la app,** se muestra en rojo con el texto "Saldo negativo" y se bloquea todo débito.
 7. **Orden de las consultas:** primero las pendientes y después los saldos. Si una transferencia se liquida entre los dos requests, con este orden el disponible queda **subestimado**, que es el error conservador. Con el orden inverso quedaría sobreestimado. Ante la duda, el error tiene que caer del lado del usuario.
 
-**Dónde se implementa:** `domain/balance.ts` (`availableBalance`, función pura) y `domain/transfer-policy.ts` (regla de fondos única). El 422 lo traduce el adapter HTTP a un error de dominio `insufficient-funds`, sin depender del texto que manda la API.
+**Dónde se implementa:**
+
+- `domain/balance.ts`: `summarizeBalance` (saldo, disponible, en proceso y por acreditar), `pendingLegOf` y `mergePending`. Son funciones puras.
+- `domain/transfer-policy.ts`: `checkFunds`, la regla de fondos única, que usan `validateTransfer` y `validateTransaction`.
+- `application/use-cases/list-accounts.ts`: el orden de las consultas (primero pendientes, después cuentas).
+- `infrastructure/http/api-error.mapper.ts`: traduce el 422 a `insufficient-funds`, sin depender del texto que manda la API.
+- `features/accounts/accounts.store.ts`: `addPending` suma la pata que devuelve el `POST`, así el disponible baja al instante.
 
 ---
 
@@ -152,7 +169,8 @@ La API no es idempotente y genera los ids con `Date.now()`. Un doble click crea 
 - **Botón deshabilitado** mientras se envía: necesario, pero no suficiente.
 - **Confirmación** antes de transferir, con origen, destino, monto, moneda y **disponible después de la operación**. Ingresos y gastos no la llevan: el riesgo es menor y alcanza con las dos defensas anteriores.
 - **Después del éxito,** el formulario no queda cargado, así que no se puede reenviar por accidente.
-- **Aviso de posible duplicado** si hay una transferencia igual (origen, destino y monto) en los últimos ~2 minutos. Acá **advertir sí es correcto**, a diferencia de la multimoneda: un duplicado puede ser legítimo y no corrompe datos.
+- **Aviso de posible duplicado** en la confirmación, si hay una transferencia igual (origen, destino y monto) en los últimos ~2 minutos. Acá **advertir sí es correcto**, a diferencia de la multimoneda: un duplicado puede ser legítimo y no corrompe datos. Recuerda solo las transferencias hechas en esta sesión.
+- **En la confirmación, "Cancelar" va primero y tiene el foco:** un Enter de más no puede confirmar una transferencia.
 - **Nunca se reintenta un `POST` automáticamente**, ni en el adapter ni en un interceptor.
 - **No simulo un `Idempotency-Key`:** mandar un header que la API ignora daría una falsa sensación de protección.
 
@@ -182,7 +200,7 @@ La API devuelve errores con **formatos inconsistentes**:
 
 | Error | Qué ve el usuario |
 |---|---|
-| 400 de validación | El mensaje en el campo correspondiente (según `field`). Si no corresponde a un campo, un mensaje general |
+| 400 de validación | En la transferencia, el mensaje en el campo correspondiente (según `field`). En el alta de movimientos y en lo que no corresponde a un campo, un mensaje general |
 | 401 | Se cierra la sesión y se redirige al login, guardando a dónde iba |
 | 404 de cuenta destino | *"La cuenta destino no existe"*, en el campo |
 | 422 | Fondos insuficientes (ver ambigüedad 3) |
@@ -200,19 +218,22 @@ Los mensajes son propios, en español. El texto de la API no se muestra al usuar
 ### Sesión
 
 - El token va en `sessionStorage`, detrás de un port, así que cambiarlo a cookie o a memoria solo toca el adapter.
-- Al cargar la app, se valida con `GET /auth/me`.
+- Al cargar la app, se valida con `GET /auth/me`. **Si no hay conexión**, se deja entrar y se conserva el token: cerrar la sesión por un corte de red obligaría a loguearse de nuevo sin motivo. Si el token es inválido, la primera llamada con 401 cierra la sesión.
+- **Después del login se vuelve a donde iba el usuario**, pero solo si es una ruta interna (`safeReturnUrl`): un `returnUrl` armado a mano no puede redirigir a otro sitio.
 - **Limitación:** el token de la API es falso y no expira.
 
 ### Filtros y paginación
 
-- Los **filtros viven en la URL**: se pueden compartir, sobreviven al refresh y "atrás" funciona.
-- La búsqueda tiene debounce. Cambiar un filtro vuelve a la página 1.
-- Hay dos estados vacíos distintos: *"Todavía no tenés movimientos"* y *"No hay resultados para estos filtros"*.
+- Los **filtros viven en la URL**: se pueden compartir, sobreviven al refresh y "atrás" funciona. Los parámetros son los de la API (`accountId`, `type`, `category`, `status`, `search`, `page`, `pageSize`); los valores por defecto no aparecen, y un valor inválido se descarta en lugar de mandarlo a la API.
+- La búsqueda tiene un debounce de 300 ms y **reemplaza** la entrada del historial en lugar de agregar una: si no, "atrás" iría letra por letra. Cambiar un filtro o el tamaño de página vuelve a la página 1.
+- Hay dos estados vacíos distintos: *"Todavía no tenés movimientos"* y *"No hay resultados para estos filtros"*. Y uno más para un link viejo: *"Esta página no existe"*, con un botón a la primera.
+- Un link con una cuenta que no existe (404) ofrece *"Ver todos los movimientos"* en lugar de "Reintentar", que daría lo mismo.
 
 ### Categorías
 
 - **Lista fija en el dominio**, con etiquetas en español, en lugar de pedirla a `/categories`: la API la define fija en su código.
-- La categoría `transfer` no se ofrece al cargar un ingreso o un gasto.
+- **Por tipo** (decisión de producto; la API no lo exige): los ingresos se cargan como Sueldo, Freelance u Otros, y los gastos con el resto. "Otros" vale para los dos. La regla está en el dominio (`categoriesFor`) y la usan el alta y la edición.
+- La categoría `transfer` no se ofrece al cargar un ingreso o un gasto, pero sí se puede usar como filtro.
 
 ### Herramientas
 
@@ -252,6 +273,8 @@ Términos que se usan en este documento (no en la UI):
 | Optimistic updates sobre dinero (bonus) | A propósito: mostrar un estado que todavía no es cierto es mentir sobre el dinero. Ver ambigüedad 2. El bonus sí está implementado donde no hay riesgo: la edición de categoría y descripción (ver [Qué se puede editar](#qué-se-puede-editar)) |
 | Crear y renombrar cuentas | No es requisito. Es la única forma de tener una cuenta en EUR, que el seed no trae. La política de moneda ya contempla EUR |
 | Sincronización entre pestañas | Riesgo residual, mitigado con el refresco al volver a la pestaña y con el 422 |
+| Aviso de duplicado con historial completo | Hoy recuerda solo las transferencias de la sesión. Para cubrir otras pestañas o dispositivos habría que consultar las transferencias recientes de la API antes de confirmar |
+| Seguimiento al salir de la pantalla | Al salir de Transferir se deja de consultar esa transferencia. Las cuentas siguen refrescándose solas, así que el disponible se corrige igual; lo que no hay es un aviso global de "completada" |
 | `Idempotency-Key` | La API no lo soporta. Simularlo daría una falsa sensación de protección |
 | Formato numérico según la región del usuario | Hoy entrada y salida son es-AR, porque la app es para usuarios en Argentina. La mejora es tomar el locale de una preferencia del usuario (o de `navigator.language` por defecto) en lugar de fijarlo. El dominio ya está preparado: el locale pasa a ser un parámetro de `parseMoney` y `formatMoney`, y `Intl.NumberFormat(locale).formatToParts` da los separadores de cada formato. Alternativa para móvil: ingreso tipo caja registradora, que elimina los separadores y con ellos la ambigüedad |
 
@@ -286,8 +309,6 @@ El `mock-api` no se modifica, pero estas son las correcciones de fondo que propo
 
 ## Qué cambió al implementar
 
-> Se va completando por paso.
-
 ### Dominio
 
 | Qué | Antes (planificado) | Después (implementado) | Por qué |
@@ -299,3 +320,52 @@ El `mock-api` no se modifica, pero estas son las correcciones de fondo que propo
 | Formato del euro | `€ 10,00` | `EUR 10,00` | Es lo que define CLDR para es-AR; lo mostró un test |
 | Signo de los movimientos | Sin definir | `isCredit` en el dominio | Decidir si un movimiento suma o resta es una regla de negocio; no queda en el template |
 | Edición de categoría y descripción | Sin optimistic updates | Optimista, con rollback | Es la única operación donde equivocarse no afecta al dinero |
+| Categorías | Iguales para ingresos y gastos (menos `transfer`) | `categoriesFor(tipo)`, también en la validación de la edición | Aplica D13: un gasto "Sueldo" no tiene sentido |
+| `pendingLegOf` | En los mappers | En el dominio (`balance.ts`) | Qué cuenta como pata pendiente es una regla de negocio |
+
+### Aplicación e infraestructura
+
+| Qué | Antes (planificado) | Después (implementado) | Por qué |
+|---|---|---|---|
+| Ports | Interfaces + `InjectionToken` | Clases abstractas | Son tipo y token de inyección a la vez, con una pieza menos, y `application/` sigue sin importar Angular |
+| Resultados de los casos de uso | Sin definir | Devuelven el resultado como dato (`Result`, `SubmitResult`), no lanzan | El store decide qué mostrar sin `try/catch`, y todos los casos quedan a la vista en el tipo |
+| `SessionStore` | Asincrónico, como el resto de los ports | Sincrónico | `sessionStorage` es sincrónico; así el interceptor y los guards leen el token sin esperar |
+| Timeout de los requests | Sin definir | 15 s, tratado como error de red | Sin timeout, un request colgado deja la pantalla esperando para siempre. En un envío, el resultado es desconocido |
+| Pendientes de todas las cuentas | Una consulta | Recorre todas las páginas (hasta 20 de 50) y falla si hay más | Una pendiente que falta sobreestima el disponible: es preferible un error a un número incorrecto |
+
+### Sesión y cuentas
+
+| Qué | Antes (planificado) | Después (implementado) | Por qué |
+|---|---|---|---|
+| Volver a donde iba después del login | Sin validar | `safeReturnUrl`: solo rutas internas | Evita que un link armado redirija a otro sitio |
+| Validación de la sesión sin conexión | Sin definir | Se deja entrar y se conserva el token | Un corte de red no es una sesión inválida |
+| Refresco de las cuentas | Al entrar a la pantalla | También cada 2 s mientras haya pendientes (hasta 16 s) y al volver a la pestaña | Para que "En proceso" pase a "Saldo" sin recargar |
+
+### Movimientos
+
+| Qué | Antes (planificado) | Después (implementado) | Por qué |
+|---|---|---|---|
+| Refresco del listado con pendientes | Polling propio | Se recarga cuando una pata que muestra "En proceso" deja de estar pendiente en las cuentas | Las cuentas ya se refrescan mientras hay pendientes: un segundo timer era redundante |
+| Búsqueda | Debounce | Debounce de 300 ms y `replaceUrl` | Para que "atrás" no vaya letra por letra |
+| Página inexistente o cuenta inexistente en la URL | Sin definir | Estados propios, con una salida ("Ir a la primera página", "Ver todos los movimientos") | Un link viejo o editado a mano no debería terminar en un "Reintentar" que da lo mismo |
+| Transferencias fallidas en el listado | Sin definir | El monto se tacha y la fila dice "Falló" | No movieron plata; el texto lo explica sin depender del color |
+
+### Alta y edición de movimientos
+
+| Qué | Antes (planificado) | Después (implementado) | Por qué |
+|---|---|---|---|
+| Alta | Formulario | Diálogo desde el listado, sin confirmación | No mueve plata entre personas y se ve en la lista al instante |
+| Errores en los campos | Sin definir | Formato inválido al salir del campo; fondos al instante | No marcar error mientras se escribe, pero avisar el bloqueo apenas existe |
+| Resultado desconocido en el alta | Sin definir | Se cierra el diálogo, se avisa sin "Reintentar" y se refresca la lista | Un segundo envío podría duplicarlo; el usuario ve en la lista si quedó registrado |
+| Edición | Optimista, con rollback | El rollback solo deshace si la fila sigue siendo la optimista | Si la lista se recargó mientras tanto, sus datos son más nuevos y no se pisan |
+| 400 en el alta | En el campo (según `field`) | Mensaje general | Se priorizó la transferencia, donde sí está por campo. Con la validación previa del dominio, es un caso raro; queda como mejora |
+
+### Transferencia
+
+| Qué | Antes (planificado) | Después (implementado) | Por qué |
+|---|---|---|---|
+| Mensaje de fondos insuficientes | Con el detalle de las transferencias en proceso | Solo el disponible; el detalle está en Cuentas | La regla de fondos recibe el disponible, no las pendientes. Sumar el detalle es una mejora chica |
+| Mensaje de `failed` | *"No se debitó dinero de tu cuenta"* | *"Revisá tus movimientos para ver el estado de tus cuentas"* | La API nunca emite `failed`, así que no hay forma de saber qué implica. No se afirma algo que no se puede verificar |
+| Moneda declarada | La de origen por defecto | Sin valor por defecto: se elige a mano | Un valor por defecto se acepta sin pensar, y es justo el dato que no se puede verificar |
+| Disponible después de aceptar | En el próximo refresco | Al instante, con la pata de salida que devuelve el `POST` (`mergePending`) | No es optimista: la transferencia ya existe en la API |
+| Después de un resultado | El formulario no queda cargado | Además, el store no acepta otro envío hasta "Nueva transferencia" | Defensa en el store, no solo en el template |

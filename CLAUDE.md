@@ -41,10 +41,13 @@ Hexagonal (Ports & Adapters) con las capas de Clean. **Las dependencias apuntan 
 | `infrastructure/` (adapters) | `domain/`, `application/`, Angular, RxJS | `features/` |
 | `features/`, `shared/ui/` | `application/`, `domain/` (tipos y formato), Angular, Material | `infrastructure/` (solo vía inyección) |
 
-- `app.config.ts` es el composition root: ahí se enlaza cada port con su adapter (`InjectionToken`).
+- `app.config.ts` es el composition root: ahí se enlaza cada port con su adapter. Los ports son **clases abstractas** (tipo y token de inyección a la vez), no `InjectionToken`.
 - Los ports devuelven `Promise`. RxJS solo en infraestructura (`firstValueFrom` en el adapter).
 - Angular Material solo en `features/` y `shared/ui/`.
 - Los componentes no tienen lógica de negocio: delegan en stores (Signals), que delegan en casos de uso.
+- Los casos de uso no lanzan: devuelven `Result` o `SubmitResult`. Los adapters rechazan con `OperationFailed(DomainError)`.
+- Stores: señales privadas escribibles, lectura con `asReadonly()`/`computed`, acciones que llaman a casos de uso y `requestId` para descartar respuestas viejas.
+- Formularios: la validación es del dominio; los `FormControl` solo reflejan el error con `mirrorDomainError` (`shared/ui/domain-error.ts`).
 
 ## Reglas de dominio que no se negocian
 
@@ -59,7 +62,7 @@ Hexagonal (Ports & Adapters) con las capas de Clean. **Las dependencias apuntan 
 ## Testing
 
 - Dominio con TDD: tests unitarios puros, sin `TestBed`.
-- Los specs del dominio usan solo lo que comparten Jasmine, Jest y Vitest (`describe`, `it`, `expect`, `toBe`, `toEqual`, `toThrowError`, `not`),
-para poder cambiar de runner sin tocarlos. Nada de `toBeTrue`, `withContext`, ni `toContain` con objetos (compara distinto según el runner).
+- Los specs del dominio usan solo lo que comparten Jasmine, Jest y Vitest (`describe`, `it`, `expect`, `toBe`, `toEqual`, `toThrowError`, `not`), para poder cambiar de runner sin tocarlos. Nada de `toBeTrue`, `withContext`, ni `toContain` con objetos (compara distinto según el runner).
 - Casos de uso con ports fake y reloj falso: sin HTTP ni timers reales.
 - Infraestructura: mappers y `mapApiError` contra la tabla de errores de `DECISIONS.md`.
+- Stores y componentes con `TestBed`, usando los casos de uso reales sobre los fakes de `application/testing/fakes.ts`.
