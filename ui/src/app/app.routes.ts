@@ -17,7 +17,7 @@ export const routes: Routes = [
       {
         path: '',
         title: 'Cuentas · e-wallet',
-        loadComponent: () => import('./features/shell/home-placeholder').then((m) => m.HomePlaceholder),
+        loadComponent: () => import('./features/accounts/accounts-page').then((m) => m.AccountsPage),
       },
     ],
   },
