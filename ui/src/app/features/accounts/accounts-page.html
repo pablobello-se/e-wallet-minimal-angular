@@ -1,0 +1,71 @@
+<header class="accounts__header">
+  <h1 class="accounts__title">Tus cuentas</h1>
+</header>
+
+@if (store.refreshing()) {
+  <mat-progress-bar mode="indeterminate" class="accounts__refreshing" aria-label="Actualizando saldos" />
+}
+
+@switch (store.status()) {
+  @case ('loading') {
+    <div class="accounts__grid" aria-busy="true" aria-label="Cargando cuentas">
+      @for (i of [1, 2]; track i) {
+        <div class="accounts__skeleton"></div>
+      }
+    </div>
+  }
+
+  @case ('error') {
+    <section class="accounts__message" role="alert">
+      <p>{{ errorMessage(store.error()!) }}</p>
+      <button mat-stroked-button type="button" (click)="store.load()">Reintentar</button>
+    </section>
+  }
+
+  @case ('empty') {
+    <section class="accounts__message">
+      <p>Todavía no tenés cuentas.</p>
+    </section>
+  }
+
+  @case ('ready') {
+    @if (store.error(); as error) {
+      <p class="accounts__stale" role="status">
+        No pudimos actualizar los saldos: {{ errorMessage(error) }}
+        <button mat-button type="button" (click)="store.load()">Reintentar</button>
+      </p>
+    }
+
+    <div class="accounts__grid">
+      @for (item of store.accounts(); track item.account.id) {
+        <mat-card appearance="outlined" class="account" [class.account--negative]="isNegative(item.balance.available)">
+          <mat-card-header>
+            <mat-card-title>{{ item.account.name }}</mat-card-title>
+            <mat-card-subtitle>{{ item.account.currency }}</mat-card-subtitle>
+          </mat-card-header>
+
+          <mat-card-content>
+            <p class="account__label">Disponible</p>
+            <p class="account__available">{{ item.balance.available | money }}</p>
+
+            @if (isNegative(item.balance.ledger)) {
+              <p class="account__negative">Saldo negativo</p>
+            }
+
+            @if (!isZero(item.balance.outgoingPending) || !isZero(item.balance.incomingPending)) {
+              <p class="account__detail">
+                Saldo {{ item.balance.ledger | money }}
+                @if (!isZero(item.balance.outgoingPending)) {
+                  · En proceso {{ item.balance.outgoingPending | money }}
+                }
+                @if (!isZero(item.balance.incomingPending)) {
+                  · Por acreditar {{ item.balance.incomingPending | money }}
+                }
+              </p>
+            }
+          </mat-card-content>
+        </mat-card>
+      }
+    </div>
+  }
+}

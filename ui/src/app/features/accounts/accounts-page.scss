@@ -1,0 +1,74 @@
+.accounts__title {
+  margin: 0 0 16px;
+  font: var(--mat-sys-headline-small);
+}
+
+.accounts__refreshing {
+  margin-bottom: 8px;
+}
+
+.accounts__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.accounts__skeleton {
+  height: 150px;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container-high);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accounts__skeleton {
+    animation: none;
+  }
+}
+
+.accounts__message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.accounts__stale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mat-sys-error);
+}
+
+.account__label {
+  margin: 8px 0 0;
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.account__available {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+}
+
+.account--negative .account__available,
+.account__negative {
+  color: var(--mat-sys-error);
+}
+
+.account__negative {
+  margin: 4px 0 0;
+  font: var(--mat-sys-label-large);
+}
+
+.account__detail {
+  margin: 8px 0 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
