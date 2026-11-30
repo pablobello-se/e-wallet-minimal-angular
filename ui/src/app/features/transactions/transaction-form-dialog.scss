@@ -1,0 +1,20 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: min(400px, 80vw);
+}
+
+.form__type {
+  align-self: flex-start;
+  margin: 8px 0 16px;
+}
+
+.field-error,
+.form__error {
+  color: var(--mat-sys-error);
+}
+
+.form__error {
+  margin: 0;
+}

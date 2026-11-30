@@ -1,9 +1,13 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 
-import { Page } from '../../application/ports/transactions-repository';
+import { NewTransaction, Page } from '../../application/ports/transactions-repository';
+import { CreateTransaction } from '../../application/use-cases/create-transaction';
 import { ListTransactions } from '../../application/use-cases/list-transactions';
+import { SubmitResult } from '../../application/use-cases/result';
 import { DomainError } from '../../domain/errors';
+import { zero } from '../../domain/money';
 import { Transaction } from '../../domain/transaction';
+import { Violation } from '../../domain/transfer-policy';
 import { AccountsStore } from '../accounts/accounts.store';
 import { hasActiveFilters, toQuery, TransactionFilters } from './transaction-filters';
 import { toRow, TransactionRow } from './transaction-row';
@@ -27,6 +31,7 @@ interface Loaded {
 @Injectable({ providedIn: 'root' })
 export class TransactionsStore {
   private readonly listTransactions = inject(ListTransactions);
+  private readonly createTransaction = inject(CreateTransaction);
   private readonly accounts = inject(AccountsStore);
 
   private readonly _loaded = signal<Loaded | null>(null);
@@ -80,5 +85,21 @@ export class TransactionsStore {
 
   retry(): Promise<void> {
     return this.lastFilters ? this.load(this.lastFilters) : Promise.resolve();
+  }
+
+  /**
+   * Alta de un ingreso o un gasto. El gasto se valida contra el disponible que muestra la pantalla de
+   * cuentas. Si se registró, o si no se sabe (sin respuesta), se refrescan cuentas y movimientos: en el
+   * segundo caso, el usuario ve en la lista si quedó registrado antes de volver a cargarlo.
+   */
+  async create(input: NewTransaction): Promise<SubmitResult<Transaction, Violation>> {
+    // Sin las cuentas cargadas, disponible cero: bloquea el gasto en lugar de dejarlo pasar sin validar.
+    const available = this.accounts.availableOf(input.accountId) ?? zero(input.amount.currency);
+    const result = await this.createTransaction.execute(input, available);
+    if (result.kind === 'accepted' || result.kind === 'unknown') {
+      void this.accounts.load();
+      void this.retry();
+    }
+    return result;
   }
 }

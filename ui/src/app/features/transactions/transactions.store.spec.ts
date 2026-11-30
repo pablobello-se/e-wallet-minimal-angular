@@ -8,6 +8,7 @@ import {
   FakeScheduler,
   FakeTransactionsRepository,
 } from '../../application/testing/fakes';
+import { CreateTransaction } from '../../application/use-cases/create-transaction';
 import { ListAccounts } from '../../application/use-cases/list-accounts';
 import { ListTransactions } from '../../application/use-cases/list-transactions';
 import { OperationFailed } from '../../application/ports/operation-failed';
@@ -48,12 +49,13 @@ describe('TransactionsStore', () => {
   beforeEach(async () => {
     accounts = new FakeAccountsRepository();
     transactions = new FakeTransactionsRepository();
-    accounts.accounts = [{ id: 'acc-1', name: 'Cuenta Pesos', currency: 'ARS', ledger: ars(0) }];
+    accounts.accounts = [{ id: 'acc-1', name: 'Cuenta Pesos', currency: 'ARS', ledger: ars(150000) }];
 
     TestBed.configureTestingModule({
       providers: [
         { provide: ListAccounts, useValue: new ListAccounts(accounts, transactions) },
         { provide: ListTransactions, useValue: new ListTransactions(transactions) },
+        { provide: CreateTransaction, useValue: new CreateTransaction(transactions) },
         { provide: Scheduler, useValue: new FakeScheduler() },
       ],
     });
@@ -147,5 +149,35 @@ describe('TransactionsStore', () => {
     await first;
 
     expect(store.rows().length).toBe(1);
+  });
+
+  describe('create', () => {
+    const newExpense = (minor: number) => ({
+      accountId: 'acc-1',
+      type: 'expense' as const,
+      amount: ars(minor),
+      category: 'groceries' as const,
+      description: '',
+    });
+
+    it('valida el gasto contra el disponible de la cuenta', async () => {
+      const result = await store.create(newExpense(150001));
+
+      expect(result.kind).toBe('invalid');
+      expect(transactions.created).toEqual([]);
+    });
+
+    it('si se registró, refresca los movimientos', async () => {
+      await store.load({ ...DEFAULT_FILTERS, type: 'expense' });
+      const list = spyOn(transactions, 'list').and.callThrough();
+      transactions.next = new Deferred<Transaction>();
+      transactions.next.resolve(expense);
+
+      const result = await store.create(newExpense(150000));
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(result.kind).toBe('accepted');
+      expect(list).toHaveBeenCalledWith(jasmine.objectContaining({ type: 'expense' }));
+    });
   });
 });

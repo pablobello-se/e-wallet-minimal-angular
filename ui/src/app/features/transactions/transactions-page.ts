@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
@@ -25,6 +27,7 @@ import {
   TRANSACTION_TYPES,
   TransactionFilters,
 } from './transaction-filters';
+import { TransactionFormData, TransactionFormDialog, TransactionFormResult } from './transaction-form-dialog';
 import { STATUS_LABELS, TYPE_LABELS } from './transaction-row';
 import { TransactionsStore } from './transactions.store';
 
@@ -53,6 +56,8 @@ export const SEARCH_DEBOUNCE_MS = 300;
 export class TransactionsPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   protected readonly store = inject(TransactionsStore);
   protected readonly accounts = inject(AccountsStore);
 
@@ -101,6 +106,23 @@ export class TransactionsPage {
   protected clearFilters(): void {
     clearTimeout(this.searchTimer);
     this.navigate({ ...DEFAULT_FILTERS, pageSize: this.filters().pageSize });
+  }
+
+  protected openNew(): void {
+    this.dialog
+      .open<TransactionFormDialog, TransactionFormData, TransactionFormResult>(TransactionFormDialog, {
+        data: { accountId: this.filters().accountId },
+        autoFocus: 'first-tabbable',
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (result === 'created') {
+          this.snackBar.open('Movimiento registrado.', undefined, { duration: 4000 });
+        } else if (result === 'unknown') {
+          // Sin "Reintentar": un segundo envío podría duplicarlo. El listado ya se está refrescando.
+          this.snackBar.open('No pudimos confirmar si se registró. Revisá la lista antes de cargarlo de nuevo.', 'Entendido');
+        }
+      });
   }
 
   protected firstPage(): void {

@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { Scheduler } from '../../application/ports/scheduler';
 import { FakeAccountsRepository, FakeTransactionsRepository } from '../../application/testing/fakes';
+import { CreateTransaction } from '../../application/use-cases/create-transaction';
 import { ListAccounts } from '../../application/use-cases/list-accounts';
 import { ListTransactions } from '../../application/use-cases/list-transactions';
 import { money } from '../../domain/money';
@@ -48,6 +49,7 @@ describe('TransactionsPage', () => {
         provideRouter([{ path: 'movimientos', component: TransactionsPage }]),
         { provide: ListAccounts, useValue: new ListAccounts(accounts, transactions) },
         { provide: ListTransactions, useValue: new ListTransactions(transactions) },
+        { provide: CreateTransaction, useValue: new CreateTransaction(transactions) },
         // Un reloj que nunca avanza: sin refrescos automáticos de cuentas durante el test.
         { provide: Scheduler, useValue: { wait: () => new Promise(() => {}), now: () => 0 } },
       ],
