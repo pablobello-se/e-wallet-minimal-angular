@@ -11,7 +11,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { offersRetry } from '../../domain/errors';
-import { categoryLabel, CATEGORIES } from '../../domain/transaction';
+import { canEdit, categoryLabel, CATEGORIES, MetadataChanges } from '../../domain/transaction';
 import { errorMessage } from '../../shared/ui/error-message';
 import { spanishPaginatorIntl } from '../../shared/ui/paginator-intl';
 import { AccountsStore } from '../accounts/accounts.store';
@@ -27,6 +27,7 @@ import {
   TRANSACTION_TYPES,
   TransactionFilters,
 } from './transaction-filters';
+import { TransactionEditData, TransactionEditDialog } from './transaction-edit-dialog';
 import { TransactionFormData, TransactionFormDialog, TransactionFormResult } from './transaction-form-dialog';
 import { STATUS_LABELS, TYPE_LABELS } from './transaction-row';
 import { TransactionsStore } from './transactions.store';
@@ -121,6 +122,25 @@ export class TransactionsPage {
         } else if (result === 'unknown') {
           // Sin "Reintentar": un segundo envío podría duplicarlo. El listado ya se está refrescando.
           this.snackBar.open('No pudimos confirmar si se registró. Revisá la lista antes de cargarlo de nuevo.', 'Entendido');
+        }
+      });
+  }
+
+  protected openEdit(id: string): void {
+    const transaction = this.store.find(id);
+    if (!transaction || !canEdit(transaction)) return;
+
+    this.dialog
+      .open<TransactionEditDialog, TransactionEditData, MetadataChanges>(TransactionEditDialog, {
+        data: { transaction },
+      })
+      .afterClosed()
+      .subscribe(async (changes) => {
+        if (!changes) return;
+        // El store ya muestra el cambio; si falla, lo deshace y acá se avisa.
+        const result = await this.store.updateMetadata(id, changes);
+        if (result.kind === 'failed') {
+          this.snackBar.open(`No pudimos guardar el cambio. ${errorMessage(result.error)}`, 'Entendido');
         }
       });
   }

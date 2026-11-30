@@ -6,6 +6,7 @@ import { Deferred, fail, FakeAccountsRepository, FakeTransactionsRepository } fr
 import { CreateTransaction } from '../../application/use-cases/create-transaction';
 import { ListAccounts } from '../../application/use-cases/list-accounts';
 import { ListTransactions } from '../../application/use-cases/list-transactions';
+import { UpdateTransactionMetadata } from '../../application/use-cases/update-transaction-metadata';
 import { money } from '../../domain/money';
 import { Transaction } from '../../domain/transaction';
 import { AccountsStore } from '../accounts/accounts.store';
@@ -39,6 +40,7 @@ describe('TransactionFormDialog', () => {
         { provide: ListAccounts, useValue: new ListAccounts(accounts, transactions) },
         { provide: ListTransactions, useValue: new ListTransactions(transactions) },
         { provide: CreateTransaction, useValue: new CreateTransaction(transactions) },
+        { provide: UpdateTransactionMetadata, useValue: new UpdateTransactionMetadata(transactions) },
         { provide: Scheduler, useValue: { wait: () => new Promise(() => {}), now: () => 0 } },
         { provide: MatDialogRef, useValue: { close } },
         { provide: MAT_DIALOG_DATA, useValue: { accountId: 'acc-1' } },

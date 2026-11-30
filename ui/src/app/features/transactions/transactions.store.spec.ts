@@ -4,6 +4,7 @@ import { Scheduler } from '../../application/ports/scheduler';
 import { Page } from '../../application/ports/transactions-repository';
 import {
   Deferred,
+  fail,
   FakeAccountsRepository,
   FakeScheduler,
   FakeTransactionsRepository,
@@ -11,6 +12,7 @@ import {
 import { CreateTransaction } from '../../application/use-cases/create-transaction';
 import { ListAccounts } from '../../application/use-cases/list-accounts';
 import { ListTransactions } from '../../application/use-cases/list-transactions';
+import { UpdateTransactionMetadata } from '../../application/use-cases/update-transaction-metadata';
 import { OperationFailed } from '../../application/ports/operation-failed';
 import { money } from '../../domain/money';
 import { Transaction } from '../../domain/transaction';
@@ -56,6 +58,7 @@ describe('TransactionsStore', () => {
         { provide: ListAccounts, useValue: new ListAccounts(accounts, transactions) },
         { provide: ListTransactions, useValue: new ListTransactions(transactions) },
         { provide: CreateTransaction, useValue: new CreateTransaction(transactions) },
+        { provide: UpdateTransactionMetadata, useValue: new UpdateTransactionMetadata(transactions) },
         { provide: Scheduler, useValue: new FakeScheduler() },
       ],
     });
@@ -178,6 +181,58 @@ describe('TransactionsStore', () => {
 
       expect(result.kind).toBe('accepted');
       expect(list).toHaveBeenCalledWith(jasmine.objectContaining({ type: 'expense' }));
+    });
+  });
+
+  describe('updateMetadata (optimista)', () => {
+    const edited: Transaction = { ...expense, category: 'health', description: 'Farmacia' };
+
+    beforeEach(async () => {
+      transactions.page = pageOf([expense]);
+      await store.load(DEFAULT_FILTERS);
+      transactions.next = new Deferred<Transaction>();
+    });
+
+    it('muestra el cambio al instante, antes de que responda la API', () => {
+      void store.updateMetadata('txn-1', { category: 'health', description: 'Farmacia' });
+
+      expect(store.rows()[0].title).toBe('Farmacia');
+      expect(store.rows()[0].category).toBe('Salud');
+      expect(transactions.updated).toEqual([{ id: 'txn-1', changes: { category: 'health', description: 'Farmacia' } }]);
+    });
+
+    it('si se guardó, queda la versión de la API', async () => {
+      const saving = store.updateMetadata('txn-1', { description: 'Farmacia' });
+      transactions.next!.resolve({ ...edited, description: 'Farmacia (API)' });
+
+      expect((await saving).kind).toBe('saved');
+      expect(store.rows()[0].title).toBe('Farmacia (API)');
+    });
+
+    it('si falla, restaura el valor anterior', async () => {
+      const saving = store.updateMetadata('txn-1', { description: 'Farmacia' });
+      transactions.next!.reject(fail({ kind: 'network' }));
+
+      expect(await saving).toEqual({ kind: 'failed', error: { kind: 'network' } });
+      expect(store.rows()[0].title).toBe('Super');
+    });
+
+    it('si viola una regla, no cambia nada ni llama a la API', async () => {
+      const result = await store.updateMetadata('txn-1', { category: 'salary' });
+
+      expect(result.kind).toBe('invalid');
+      expect(store.rows()[0].category).toBe('Supermercado');
+      expect(transactions.updated).toEqual([]);
+    });
+
+    it('si la lista se recargó mientras tanto, el rollback no pisa los datos nuevos', async () => {
+      const saving = store.updateMetadata('txn-1', { description: 'Farmacia' });
+      transactions.page = pageOf([{ ...expense, description: 'Recargado' }]);
+      await store.load(DEFAULT_FILTERS);
+      transactions.next!.reject(fail({ kind: 'network' }));
+      await saving;
+
+      expect(store.rows()[0].title).toBe('Recargado');
     });
   });
 });

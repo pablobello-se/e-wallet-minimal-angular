@@ -1,0 +1,35 @@
+<h2 mat-dialog-title>Editar movimiento</h2>
+
+<form (submit)="$event.preventDefault(); save()" novalidate>
+  <mat-dialog-content class="edit">
+    <p class="edit__summary">{{ summary }}</p>
+
+    <mat-form-field>
+      <mat-label>Categoría</mat-label>
+      <mat-select [value]="category()" (selectionChange)="category.set($event.value)">
+        @for (option of categories(); track option.value) {
+          <mat-option [value]="option.value">{{ option.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Descripción</mat-label>
+      <textarea
+        #desc
+        matInput
+        name="description"
+        rows="2"
+        [attr.maxlength]="maxDescription"
+        [value]="description()"
+        (input)="description.set(desc.value)"
+      ></textarea>
+      <mat-hint align="end">{{ description().length }} / {{ maxDescription }}</mat-hint>
+    </mat-form-field>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close>Cancelar</button>
+    <button mat-flat-button type="submit">Guardar</button>
+  </mat-dialog-actions>
+</form>

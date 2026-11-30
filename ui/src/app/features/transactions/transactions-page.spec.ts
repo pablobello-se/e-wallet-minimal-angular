@@ -7,6 +7,7 @@ import { FakeAccountsRepository, FakeTransactionsRepository } from '../../applic
 import { CreateTransaction } from '../../application/use-cases/create-transaction';
 import { ListAccounts } from '../../application/use-cases/list-accounts';
 import { ListTransactions } from '../../application/use-cases/list-transactions';
+import { UpdateTransactionMetadata } from '../../application/use-cases/update-transaction-metadata';
 import { money } from '../../domain/money';
 import { Transaction } from '../../domain/transaction';
 import { SEARCH_DEBOUNCE_MS, TransactionsPage } from './transactions-page';
@@ -50,6 +51,7 @@ describe('TransactionsPage', () => {
         { provide: ListAccounts, useValue: new ListAccounts(accounts, transactions) },
         { provide: ListTransactions, useValue: new ListTransactions(transactions) },
         { provide: CreateTransaction, useValue: new CreateTransaction(transactions) },
+        { provide: UpdateTransactionMetadata, useValue: new UpdateTransactionMetadata(transactions) },
         // Un reloj que nunca avanza: sin refrescos automáticos de cuentas durante el test.
         { provide: Scheduler, useValue: { wait: () => new Promise(() => {}), now: () => 0 } },
       ],
@@ -86,6 +88,16 @@ describe('TransactionsPage', () => {
     expect(rows[1].textContent).toContain('Entre tus cuentas');
     expect(rows[1].textContent).toContain('Hacia Ahorro');
     expect(rows[1].textContent).toContain('En proceso');
+  });
+
+  it('ofrece editar ingresos y gastos, pero no transferencias', async () => {
+    transactions.page = { items: [expense, internalOut], page: 1, pageSize: 10, total: 2 };
+
+    const { el } = await render('/movimientos');
+
+    const rows = el.querySelectorAll('.movement');
+    expect(rows[0].querySelector('.movement__edit')?.getAttribute('aria-label')).toBe('Editar Super');
+    expect(rows[1].querySelector('.movement__edit')).toBe(null);
   });
 
   it('sin movimientos: "Todavía no tenés movimientos."', async () => {
