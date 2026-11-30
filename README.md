@@ -18,7 +18,7 @@ La documentación presentada es extensa, dado que la idea es justamente identifi
 
 ## Instalación y ejecución
 
-**Requisitos:** Node 22 LTS (ver [`.nvmrc`](./.nvmrc); `better-sqlite3` no compila en Node 24 sobre Windows), npm y Google Chrome para los tests.
+**Requisitos:** Node 22 LTS (ver [`.nvmrc`](./.nvmrc)), npm y Google Chrome para los tests.
 
 ### 1. API (`mock-api`)
 
@@ -55,3 +55,43 @@ npx ng serve     # http://localhost:4200
 cd ui
 npm test -- --watch=false --browsers=ChromeHeadless
 ```
+
+Para ver los mismos datos de partida en cada prueba, `npm run seed` en `mock-api` resetea la base.
+
+### 5. Build
+
+```bash
+cd ui
+npx ng build     # sale en ui/dist/
+```
+
+## Recorrido sugerido
+
+Con `demo@example.com`, para ver en la app cómo se resolvió cada ambigüedad de la consigna:
+
+| Qué probar | Cómo | Qué tiene que pasar |
+|---|---|---|
+| **Multimoneda** (ambigüedad 1) | Transferir → Desde "Cuenta Pesos" → Mis cuentas → "Cuenta Dolares" | Se bloquea antes de enviar, explicando por qué |
+| Multimoneda hacia otra persona | Transferir → Otra persona → `acc-4` (Ana, ARS) declarando USD | Se bloquea: la moneda declarada no coincide con la de origen |
+| Incidente de moneda | Desde "Cuenta Dolares" → Otra persona → `acc-3` (ARS) declarando USD | Se envía, y después avisa que la cuenta destino era en otra moneda |
+| **`pending` → `completed`** (ambigüedad 2) | Transferir a `acc-4`, declarando ARS | "Procesando…" y, a los ~1,5 s, "Completada". En Cuentas, el monto pasa de "En proceso" al saldo solo |
+| **Fondos insuficientes** (ambigüedad 3) | Un monto mayor al disponible | Se bloquea en el campo, sin enviar |
+| Doble gasto | Dos transferencias seguidas que juntas superan el saldo | La segunda se bloquea: el disponible ya descuenta la primera, aunque siga en proceso |
+| Doble envío | Doble click en "Transferir" (pestaña Network abierta) | Sale un solo `POST` |
+| Edición optimista | Movimientos → "Editar" en un gasto → cambiar la descripción | El cambio se ve al instante. Con la API apagada, vuelve al valor anterior y avisa |
+| Filtros en la URL | Filtrar en Movimientos y recargar la página, o usar "atrás" | Se mantiene la vista |
+
+## Estructura
+
+```text
+mock-api/            API provista por la consigna (no se modifica)
+ui/src/app/
+  domain/            Reglas de negocio en TypeScript puro: dinero, saldo disponible, políticas
+  application/       Casos de uso y ports (TypeScript puro)
+  infrastructure/    Adapters: HTTP, sesión, reloj
+  features/          Pantallas y stores (Angular, Material, Signals)
+  shared/ui/         Piezas de UI compartidas
+docs/                DECISIONS, ARCHITECTURE, AI_NOTES
+```
+
+El detalle de cada capa está en [`ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
