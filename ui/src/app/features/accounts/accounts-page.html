@@ -64,6 +64,10 @@
               </p>
             }
           </mat-card-content>
+
+          <mat-card-actions>
+            <a mat-button routerLink="/movimientos" [queryParams]="{ accountId: item.account.id }">Ver movimientos</a>
+          </mat-card-actions>
         </mat-card>
       }
     </div>

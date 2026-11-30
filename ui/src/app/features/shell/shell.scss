@@ -8,6 +8,11 @@
   font: var(--mat-sys-title-large);
 }
 
+.shell__link--active {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
 .shell__spacer {
   flex: 1;
 }

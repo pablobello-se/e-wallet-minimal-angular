@@ -1,0 +1,135 @@
+<header class="movements__header">
+  <h1 class="movements__title">Movimientos</h1>
+</header>
+
+<form class="movements__filters" role="search" (submit)="$event.preventDefault()">
+  <mat-form-field class="movements__search" subscriptSizing="dynamic">
+    <mat-label>Buscar en la descripción</mat-label>
+    <input #search matInput type="search" [value]="filters().search" (input)="onSearch(search.value)" />
+  </mat-form-field>
+
+  <mat-form-field subscriptSizing="dynamic">
+    <mat-label>Cuenta</mat-label>
+    <mat-select [value]="filters().accountId" (selectionChange)="apply({ accountId: $event.value })">
+      <mat-option [value]="null">Todas</mat-option>
+      @for (item of accounts.accounts(); track item.account.id) {
+        <mat-option [value]="item.account.id">{{ item.account.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field subscriptSizing="dynamic">
+    <mat-label>Tipo</mat-label>
+    <mat-select [value]="filters().type" (selectionChange)="apply({ type: $event.value })">
+      <mat-option [value]="null">Todos</mat-option>
+      @for (option of types; track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field subscriptSizing="dynamic">
+    <mat-label>Categoría</mat-label>
+    <mat-select [value]="filters().category" (selectionChange)="apply({ category: $event.value })">
+      <mat-option [value]="null">Todas</mat-option>
+      @for (option of categories; track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field subscriptSizing="dynamic">
+    <mat-label>Estado</mat-label>
+    <mat-select [value]="filters().status" (selectionChange)="apply({ status: $event.value })">
+      <mat-option [value]="null">Todos</mat-option>
+      @for (option of statuses; track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+</form>
+
+@if (store.refreshing()) {
+  <mat-progress-bar mode="indeterminate" class="movements__refreshing" aria-label="Actualizando movimientos" />
+}
+
+@switch (store.status()) {
+  @case ('loading') {
+    <div class="movements__list" aria-busy="true" aria-label="Cargando movimientos">
+      @for (i of [1, 2, 3, 4]; track i) {
+        <div class="movements__skeleton"></div>
+      }
+    </div>
+  }
+
+  @case ('error') {
+    <section class="movements__message" role="alert">
+      <p>{{ errorMessage(store.error()!) }}</p>
+      @if (offersRetry(store.error()!, 'read')) {
+        <button mat-stroked-button type="button" (click)="store.retry()">Reintentar</button>
+      } @else {
+        <!-- Por ejemplo, un link con una cuenta que no existe: reintentar daría lo mismo. -->
+        <button mat-stroked-button type="button" class="movements__clear" (click)="clearFilters()">Ver todos los movimientos</button>
+      }
+    </section>
+  }
+
+  @case ('empty') {
+    <section class="movements__message">
+      <p>Todavía no tenés movimientos.</p>
+    </section>
+  }
+
+  @case ('no-results') {
+    <section class="movements__message">
+      <p>No hay resultados para estos filtros.</p>
+      <button mat-stroked-button type="button" class="movements__clear" (click)="clearFilters()">Limpiar filtros</button>
+    </section>
+  }
+
+  @case ('out-of-range') {
+    <section class="movements__message">
+      <p>Esta página no existe.</p>
+      <button mat-stroked-button type="button" (click)="firstPage()">Ir a la primera página</button>
+    </section>
+  }
+
+  @case ('ready') {
+    <ul class="movements__list">
+      @for (row of store.rows(); track row.id) {
+        <li class="movement" [class.movement--failed]="row.status === 'failed'">
+          <div class="movement__main">
+            <p class="movement__title">{{ row.title }}</p>
+            <p class="movement__meta">
+              {{ row.kind }}
+              @if (row.counterpart) {
+                · {{ row.counterpart }}
+              } @else {
+                · {{ row.category }}
+              }
+              · {{ row.accountName }} · {{ row.date }}
+            </p>
+          </div>
+
+          <div class="movement__side">
+            <p class="movement__amount" [class.movement__amount--credit]="row.credit">{{ row.amount }}</p>
+            @if (row.statusLabel) {
+              <p class="movement__status" [class]="'movement__status--' + row.status">{{ row.statusLabel }}</p>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  }
+}
+
+@if (store.status() === 'ready' || store.status() === 'out-of-range') {
+  <mat-paginator
+    [length]="store.total()"
+    [pageIndex]="filters().page - 1"
+    [pageSize]="filters().pageSize"
+    [pageSizeOptions]="pageSizes"
+    (page)="onPage($event)"
+    aria-label="Páginas de movimientos"
+  />
+}

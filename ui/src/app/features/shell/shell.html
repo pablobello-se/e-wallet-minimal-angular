@@ -1,5 +1,18 @@
 <mat-toolbar class="shell__toolbar">
   <a routerLink="/" class="shell__brand">e-wallet</a>
+  <nav class="shell__nav" aria-label="Principal">
+    <a
+      mat-button
+      routerLink="/"
+      routerLinkActive="shell__link--active"
+      ariaCurrentWhenActive="page"
+      [routerLinkActiveOptions]="{ exact: true }"
+      >Cuentas</a
+    >
+    <a mat-button routerLink="/movimientos" routerLinkActive="shell__link--active" ariaCurrentWhenActive="page"
+      >Movimientos</a
+    >
+  </nav>
   <span class="shell__spacer"></span>
   @if (auth.userName(); as name) {
     <span class="shell__user">{{ name }}</span>

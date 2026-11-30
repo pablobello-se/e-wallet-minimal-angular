@@ -1,0 +1,112 @@
+.movements__title {
+  margin: 0 0 16px;
+  font: var(--mat-sys-headline-small);
+}
+
+.movements__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.movements__search {
+  grid-column: 1 / -1;
+}
+
+.movements__refreshing {
+  margin-bottom: 8px;
+}
+
+.movements__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.movements__skeleton {
+  height: 64px;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container-high);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .movements__skeleton {
+    animation: none;
+  }
+}
+
+.movements__message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.movement {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+}
+
+.movement p {
+  margin: 0;
+}
+
+.movement__main {
+  min-width: 0;
+}
+
+.movement__title {
+  font: var(--mat-sys-body-large);
+  overflow-wrap: anywhere;
+}
+
+.movement__meta {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.movement__side {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.movement__amount {
+  font: var(--mat-sys-title-medium);
+}
+
+.movement__amount--credit {
+  color: var(--mat-sys-tertiary);
+}
+
+.movement__status {
+  font: var(--mat-sys-label-medium);
+}
+
+.movement__status--pending {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.movement__status--failed {
+  color: var(--mat-sys-error);
+}
+
+/* Una transferencia fallida no movió plata: el monto se tacha, y el texto "Falló" lo explica. */
+.movement--failed .movement__amount {
+  text-decoration: line-through;
+  color: var(--mat-sys-on-surface-variant);
+}

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { RouterLink } from '@angular/router';
 
 import { isNegative, isZero } from '../../domain/money';
 import { errorMessage } from '../../shared/ui/error-message';
@@ -10,7 +11,7 @@ import { AccountsStore } from './accounts.store';
 
 @Component({
   selector: 'app-accounts-page',
-  imports: [MatButtonModule, MatCardModule, MatProgressBarModule, MoneyPipe],
+  imports: [MatButtonModule, MatCardModule, MatProgressBarModule, MoneyPipe, RouterLink],
   templateUrl: './accounts-page.html',
   styleUrl: './accounts-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
