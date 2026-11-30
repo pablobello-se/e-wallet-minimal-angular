@@ -1,0 +1,85 @@
+<h2 mat-dialog-title>Nuevo movimiento</h2>
+
+<form (submit)="$event.preventDefault(); submit()" novalidate>
+  <mat-dialog-content class="form">
+    <mat-button-toggle-group
+      class="form__type"
+      aria-label="Tipo de movimiento"
+      [value]="type()"
+      (change)="setType($event.value)"
+      hideSingleSelectionIndicator
+    >
+      <mat-button-toggle value="expense">Gasto</mat-button-toggle>
+      <mat-button-toggle value="income">Ingreso</mat-button-toggle>
+    </mat-button-toggle-group>
+
+    <mat-form-field>
+      <mat-label>Cuenta</mat-label>
+      <mat-select [value]="account()?.id" (selectionChange)="setAccount($event.value)">
+        @for (item of accounts.accounts(); track item.account.id) {
+          <mat-option [value]="item.account.id">
+            {{ item.account.name }} · Disponible {{ item.balance.available | money }}
+          </mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Monto</mat-label>
+      <input
+        matInput
+        name="amount"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        required
+        [formControl]="amountControl"
+        [errorStateMatcher]="showWhenInvalid"
+        (blur)="touchAmount()"
+      />
+      @if (account(); as acc) {
+        <span matTextSuffix>{{ acc.currency }}</span>
+      }
+      <mat-error class="field-error">{{ amountError() }}</mat-error>
+      @if (preview(); as text) {
+        <mat-hint class="amount-hint">{{ text }}</mat-hint>
+      } @else {
+        <mat-hint>Por ejemplo, 1.234,56</mat-hint>
+      }
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Categoría</mat-label>
+      <mat-select [value]="category()" (selectionChange)="category.set($event.value)">
+        @for (option of categories(); track option.value) {
+          <mat-option [value]="option.value">{{ option.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Descripción (opcional)</mat-label>
+      <textarea
+        #desc
+        matInput
+        name="description"
+        rows="2"
+        [attr.maxlength]="maxDescription"
+        [value]="description()"
+        (input)="description.set(desc.value)"
+      ></textarea>
+      <mat-hint align="end">{{ description().length }} / {{ maxDescription }}</mat-hint>
+    </mat-form-field>
+
+    @if (submitError(); as error) {
+      <p class="form__error" role="alert">{{ error }}</p>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close>Cancelar</button>
+    <button mat-flat-button type="submit" [disabled]="submitting() || !account()">
+      {{ submitting() ? 'Guardando…' : 'Guardar' }}
+    </button>
+  </mat-dialog-actions>
+</form>

@@ -6,7 +6,7 @@ import {
   classifyTransferLeg,
   isCategory,
   isCredit,
-  selectableCategories,
+  categoriesFor,
   Transaction,
   validateMetadataEdit,
 } from './transaction';
@@ -75,6 +75,12 @@ describe('transaction', () => {
       expect(validateMetadataEdit(txn(), { category: 'transfer' })).toEqual([{ code: 'category-not-selectable' }]);
     });
 
+    it('rechaza una categoría que no corresponde al tipo', () => {
+      expect(validateMetadataEdit(txn({ type: 'income', category: 'salary' }), { category: 'rent' })).toEqual([
+        { code: 'category-not-selectable' },
+      ]);
+    });
+
     it('sin cambios no hay violaciones', () => {
       expect(validateMetadataEdit(txn(), {})).toEqual([]);
     });
@@ -104,11 +110,26 @@ describe('transaction', () => {
       }
     });
 
-    it('al cargar un ingreso o un gasto no se ofrece "transfer"', () => {
-      const selectable = selectableCategories();
+    it('un ingreso se carga como sueldo, freelance u otros', () => {
+      expect(categoriesFor('income')).toEqual(['salary', 'freelance', 'other']);
+    });
 
-      expect(selectable).not.toContain('transfer');
-      expect(selectable.length).toBe(CATEGORIES.length - 1);
+    it('un gasto, con el resto; "otros" vale para los dos', () => {
+      expect(categoriesFor('expense')).toEqual([
+        'rent',
+        'groceries',
+        'transport',
+        'entertainment',
+        'utilities',
+        'health',
+        'other',
+      ]);
+    });
+
+    it('"transfer" no se ofrece ni en ingresos ni en gastos', () => {
+      expect(categoriesFor('income').includes('transfer')).toBe(false);
+      expect(categoriesFor('expense').includes('transfer')).toBe(false);
+      expect(CATEGORIES.includes('transfer')).toBe(true);
     });
 
     it('isCategory distingue valores válidos de la API', () => {

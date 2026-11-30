@@ -67,9 +67,17 @@ export function categoryLabel(category: Category): string {
   return CATEGORY_LABELS[category];
 }
 
-/** Categorías que se ofrecen al cargar o editar un ingreso o un gasto: `transfer` es solo de transferencias. */
-export function selectableCategories(): Category[] {
-  return CATEGORIES.filter((c) => c !== 'transfer');
+const INCOME_CATEGORIES: readonly Category[] = ['salary', 'freelance', 'other'];
+
+/**
+ * Categorías que se ofrecen al cargar o editar un movimiento, según su tipo. Es una decisión de producto:
+ * la API acepta cualquier categoría en cualquier tipo, pero un gasto "Sueldo" no tiene sentido.
+ * `transfer` es solo de transferencias, y "Otros" vale para los dos.
+ */
+export function categoriesFor(type: 'income' | 'expense'): Category[] {
+  return type === 'income'
+    ? [...INCOME_CATEGORIES]
+    : CATEGORIES.filter((c) => c === 'other' || (c !== 'transfer' && !INCOME_CATEGORIES.includes(c)));
 }
 
 // ---------------------------------------------------------------------------
@@ -80,9 +88,11 @@ export function selectableCategories(): Category[] {
  * Solo se editan ingresos y gastos, y solo categoría y descripción. El monto es inmutable y las
  * transferencias no se editan (la API responde 400). La UI no ofrece editar en lugar de dejar que falle.
  */
-export function canEdit(transaction: Transaction): boolean {
+export function canEdit(transaction: Transaction): transaction is EditableTransaction {
   return transaction.type !== 'transfer';
 }
+
+export type EditableTransaction = Transaction & { readonly type: 'income' | 'expense' };
 
 export interface MetadataChanges {
   readonly category?: Category;
@@ -100,7 +110,7 @@ export function validateMetadataEdit(transaction: Transaction, changes: Metadata
   }
 
   const violations: MetadataViolation[] = [];
-  if (changes.category === 'transfer') {
+  if (changes.category !== undefined && !categoriesFor(transaction.type).includes(changes.category)) {
     violations.push({ code: 'category-not-selectable' });
   }
   if (changes.description !== undefined && changes.description.length > MAX_DESCRIPTION_LENGTH) {
