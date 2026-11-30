@@ -24,6 +24,11 @@ export const routes: Routes = [
         title: 'Movimientos · e-wallet',
         loadComponent: () => import('./features/transactions/transactions-page').then((m) => m.TransactionsPage),
       },
+      {
+        path: 'transferir',
+        title: 'Transferir · e-wallet',
+        loadComponent: () => import('./features/transfer/transfer-page').then((m) => m.TransferPage),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

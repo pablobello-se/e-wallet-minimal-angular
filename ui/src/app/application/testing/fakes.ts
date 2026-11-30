@@ -32,6 +32,12 @@ export class Deferred<T> {
     this.resolve = resolve;
     this.reject = reject;
   });
+
+  constructor() {
+    // Un test puede rechazarla antes de que alguien la espere: sin esto, el navegador lo reporta como
+    // rechazo no manejado. Quien la espera después recibe el rechazo igual.
+    this.promise.catch(() => undefined);
+  }
 }
 
 export const fail = (error: DomainError) => new OperationFailed(error);

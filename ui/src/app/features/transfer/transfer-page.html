@@ -1,0 +1,157 @@
+<h1 class="transfer__title">Transferir</h1>
+
+<!-- Siempre en el DOM, para que el lector de pantalla anuncie cada cambio de estado. -->
+<p class="transfer__status" aria-live="polite" role="status">{{ announcement() }}</p>
+
+@if (showForm()) {
+  <form class="transfer" [formGroup]="form" (ngSubmit)="continue()" novalidate>
+    <mat-form-field>
+      <mat-label>Desde</mat-label>
+      <mat-select formControlName="from" [errorStateMatcher]="showWhenInvalid">
+        @for (item of accounts.accounts(); track item.account.id) {
+          <mat-option [value]="item.account.id">{{ item.account.name }} · {{ item.account.currency }}</mat-option>
+        }
+      </mat-select>
+      <mat-error>{{ fromError() }}</mat-error>
+      @if (fromAvailable(); as available) {
+        <mat-hint>Disponible {{ available | money }}</mat-hint>
+      }
+    </mat-form-field>
+
+    <mat-button-toggle-group
+      class="transfer__target"
+      formControlName="target"
+      aria-label="Destino"
+      hideSingleSelectionIndicator
+    >
+      <mat-button-toggle value="own">Mis cuentas</mat-button-toggle>
+      <mat-button-toggle value="external">Otra persona</mat-button-toggle>
+    </mat-button-toggle-group>
+
+    @if (target() === 'own') {
+      <mat-form-field class="transfer__to-own">
+        <mat-label>Hacia</mat-label>
+        <mat-select formControlName="toOwn" [errorStateMatcher]="showWhenInvalid">
+          @for (item of destinations(); track item.account.id) {
+            <mat-option [value]="item.account.id">{{ item.account.name }} · {{ item.account.currency }}</mat-option>
+          }
+        </mat-select>
+        <mat-error>{{ toError() }}</mat-error>
+      </mat-form-field>
+    } @else {
+      <div class="transfer__external">
+        <mat-form-field class="transfer__to-external">
+          <mat-label>Número de cuenta destino</mat-label>
+          <input matInput formControlName="toExternal" autocomplete="off" [errorStateMatcher]="showWhenInvalid" />
+          <mat-error>{{ toError() }}</mat-error>
+        </mat-form-field>
+
+        <mat-form-field class="transfer__currency">
+          <mat-label>Moneda de esa cuenta</mat-label>
+          <mat-select formControlName="currency" [errorStateMatcher]="showWhenInvalid">
+            @for (currency of currencies; track currency) {
+              <mat-option [value]="currency">{{ currency }}</mat-option>
+            }
+          </mat-select>
+          <mat-error>{{ currencyError() }}</mat-error>
+          <mat-hint>No la podemos verificar: preguntásela a quien recibe.</mat-hint>
+        </mat-form-field>
+      </div>
+    }
+
+    <mat-form-field class="transfer__amount">
+      <mat-label>Monto</mat-label>
+      <input
+        matInput
+        formControlName="amount"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        [errorStateMatcher]="showWhenInvalid"
+        (blur)="touchAmount()"
+      />
+      @if (fromAccount(); as from) {
+        <span matTextSuffix>{{ from.currency }}</span>
+      }
+      <mat-error>{{ amountError() }}</mat-error>
+      @if (preview(); as text) {
+        <mat-hint>{{ text }}</mat-hint>
+      } @else {
+        <mat-hint>Por ejemplo, 1.234,56</mat-hint>
+      }
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Descripción (opcional)</mat-label>
+      <textarea
+        matInput
+        formControlName="description"
+        rows="2"
+        [attr.maxlength]="maxDescription"
+        [errorStateMatcher]="showWhenInvalid"
+      ></textarea>
+      <mat-error>{{ descriptionError() }}</mat-error>
+      <mat-hint align="end">{{ form.controls.description.value.length }} / {{ maxDescription }}</mat-hint>
+    </mat-form-field>
+
+    @if (generalError(); as error) {
+      <p class="transfer__error" role="alert">{{ error }}</p>
+    }
+
+    <div class="transfer__actions">
+      <button mat-flat-button type="submit" [disabled]="store.phase().kind === 'sending'">
+        {{ store.phase().kind === 'sending' ? 'Enviando…' : 'Continuar' }}
+      </button>
+    </div>
+  </form>
+} @else {
+  @let phase = store.phase();
+  <section class="result">
+    @if (phase.kind === 'tracking') {
+      <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+    }
+
+    @if (sent(); as summary) {
+      <p class="result__summary">
+        <span class="result__amount">{{ summary.amount }}</span>
+        <span>{{ summary.fromName }} → {{ summary.toLabel }}</span>
+      </p>
+    }
+
+    @switch (phase.kind) {
+      @case ('tracking') {
+        <p>La transferencia fue aceptada y se está procesando.</p>
+      }
+      @case ('unknown') {
+        <p class="result__warning">
+          No recibimos respuesta y no sabemos si se realizó. Revisá tus movimientos antes de volver a intentarlo.
+        </p>
+      }
+      @case ('finished') {
+        @switch (phase.status) {
+          @case ('completed') {
+            <p class="result__ok">Completada.</p>
+          }
+          @case ('failed') {
+            <p class="result__warning">Falló. Revisá tus movimientos para ver el estado de tus cuentas.</p>
+          }
+          @case ('gave-up') {
+            <p>Sigue en proceso. Se va a completar sola: la vas a ver en tus movimientos.</p>
+          }
+        }
+      }
+    }
+
+    @if (receivedCurrency(phase); as received) {
+      <p class="result__warning" role="alert">
+        La cuenta destino es en {{ received }}, no en la moneda que enviaste. La transferencia se registró igual
+        y no se puede revertir desde la app: contactá a soporte.
+      </p>
+    }
+
+    <div class="result__actions">
+      <button mat-flat-button type="button" (click)="newTransfer()">Nueva transferencia</button>
+      <a mat-button routerLink="/movimientos" [queryParams]="{ accountId: sent()?.fromAccountId }">Ver movimientos</a>
+    </div>
+  </section>
+}

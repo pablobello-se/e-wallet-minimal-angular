@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 
 import { NewTransaction, Page } from '../../application/ports/transactions-repository';
 import { CreateTransaction } from '../../application/use-cases/create-transaction';
@@ -69,6 +69,19 @@ export class TransactionsStore {
     if (loaded.page.total > 0) return 'out-of-range';
     return hasActiveFilters(loaded.filters) ? 'no-results' : 'empty';
   });
+
+  constructor() {
+    // Sin timer propio: las cuentas ya se refrescan solas mientras hay pendientes. Si una pata que la
+    // página muestra "en proceso" dejó de estar pendiente, se liquidó, y se recarga la página.
+    effect(() => {
+      const pending = this.accounts.pendingLegIds();
+      untracked(() => {
+        const items = this._loaded()?.page.items ?? [];
+        const settled = items.some((t) => t.type === 'transfer' && t.status === 'pending' && !pending.has(t.id));
+        if (settled && this.accounts.status() !== 'loading') void this.retry();
+      });
+    });
+  }
 
   async load(filters: TransactionFilters): Promise<void> {
     this.lastFilters = filters;

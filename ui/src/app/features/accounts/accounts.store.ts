@@ -3,6 +3,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 
 import { Scheduler } from '../../application/ports/scheduler';
 import { AccountsSnapshot, ListAccounts } from '../../application/use-cases/list-accounts';
+import { mergePending, PendingLeg, summarizeBalance } from '../../domain/balance';
 import { DomainError } from '../../domain/errors';
 import { Money } from '../../domain/money';
 
@@ -38,6 +39,8 @@ export class AccountsStore {
 
   readonly accounts = computed(() => this._snapshot()?.accounts ?? []);
   readonly error = this._error.asReadonly();
+  /** Ids de las patas pendientes. Cuando una desaparece, se liquidó: el listado de movimientos lo usa para recargarse. */
+  readonly pendingLegIds = computed(() => new Set(this._snapshot()?.pendingLegs.map((leg) => leg.id) ?? []));
   /** Refrescando con datos ya visibles: la pantalla no vuelve al estado de carga. */
   readonly refreshing = computed(() => this._loading() && this._snapshot() !== null);
   readonly status = computed<AccountsStatus>(() => {
@@ -72,6 +75,25 @@ export class AccountsStore {
   /** El disponible de una cuenta propia, o `null` si no está cargada. */
   availableOf(accountId: string): Money | null {
     return this.accounts().find((a) => a.account.id === accountId)?.balance.available ?? null;
+  }
+
+  /**
+   * Suma patas pendientes recién creadas (la del `POST /transfers`), para que el disponible baje de inmediato
+   * sin esperar al próximo refresco. No es optimista: la transferencia ya existe en la API.
+   */
+  addPending(legs: readonly PendingLeg[]): void {
+    const snapshot = this._snapshot();
+    if (!snapshot) return;
+    const pendingLegs = mergePending(snapshot.pendingLegs, legs);
+    const next: AccountsSnapshot = {
+      pendingLegs,
+      accounts: snapshot.accounts.map(({ account }) => ({
+        account,
+        balance: summarizeBalance(account.id, account.ledger, pendingLegs),
+      })),
+    };
+    this._snapshot.set(next);
+    this.refreshWhilePending(next);
   }
 
   private refreshWhilePending(snapshot: AccountsSnapshot): void {

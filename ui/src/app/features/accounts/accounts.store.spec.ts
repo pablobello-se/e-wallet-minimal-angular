@@ -122,4 +122,33 @@ describe('AccountsStore', () => {
     expect(store.availableOf('acc-1')).toEqual(ars(85500000));
     expect(store.availableOf('no-existe')).toBe(null);
   });
+
+  describe('addPending', () => {
+    it('baja el disponible al instante con la pata que devolvió el POST', async () => {
+      await store.load();
+
+      store.addPending([{ id: 'transfer-9-out', accountId: 'acc-1', direction: 'out', amount: ars(5000000) }]);
+
+      expect(store.availableOf('acc-1')).toEqual(ars(80500000));
+      expect(store.accounts()[0].balance.outgoingPending).toEqual(ars(5000000));
+    });
+
+    it('no duplica una pata que ya estaba', async () => {
+      transactions.pending = [pendingOut];
+      await store.load();
+
+      store.addPending([{ id: 'transfer-1-out', accountId: 'acc-1', direction: 'out', amount: ars(50000000) }]);
+
+      expect(store.availableOf('acc-1')).toEqual(ars(35500000));
+    });
+
+    it('empieza a refrescar solo, para ver cuándo se liquida', async () => {
+      await store.load();
+
+      store.addPending([{ id: 'transfer-9-out', accountId: 'acc-1', direction: 'out', amount: ars(5000000) }]);
+      await settle();
+
+      expect(scheduler.waits[0]).toBe(PENDING_REFRESH_INTERVAL_MS);
+    });
+  });
 });
